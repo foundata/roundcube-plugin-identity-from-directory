@@ -44,7 +44,7 @@ Nothing automated yet, therefore at least manual instructions:
 5. If everything is fine: commit the changes, tag the release and push:
 
    ```bash
-   version="<FIXME version>"
+   version="<CHANGEME version>"
    git add "./CHANGELOG.md" "./composer.json"
    git commit -m "Release preparations: v${version}"
 
@@ -69,7 +69,7 @@ Nothing automated yet, therefore at least manual instructions:
 
    ```bash
    # define target version and stash unsaved work
-   version="<FIXME version>"
+   version="<CHANGEME version>"
    branch="$(git branch --show-current)"
    git stash
 

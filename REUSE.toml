@@ -1,3 +1,6 @@
+# SPDX-FileCopyrightText: foundata GmbH <https://foundata.com>
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 version = 1
 SPDX-PackageName = "Roundcube Plugin: Identity from directory"
 SPDX-PackageDownloadLocation = "https://github.com/foundata/roundcube-plugin-identity-from-directory"

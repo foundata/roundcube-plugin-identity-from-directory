@@ -1,5 +1,10 @@
 # Roundcube Plugin: `identity_from_directory`
 
+<!--
+SPDX-FileCopyrightText: foundata GmbH <https://foundata.com>
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+
 **Use LDAP or AD to maintain email identities.**
 
 A [Roundcube](https://roundcube.net/) [plugin](https://plugins.roundcube.net/)

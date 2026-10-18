@@ -97,7 +97,7 @@ class identity_from_directory extends rcube_plugin
 
                     // handle Active Directory attribute "proxyAddresses"
                     } elseif ($ad_handle_proxyaddresses && preg_match('/^proxyaddresses($|:)/i', $key)) {
-                        // originally a CSV string like 'smtp:foo@exmaple.com,bar@example.net'.
+                        // originally a CSV string like 'smtp:foo@example.com,bar@example.net'.
                         // The used library returns as string if there is only one address and
                         // an array if there are multiple.
                         $proxyaddresses = $ldap_entry[$key];
@@ -282,7 +282,7 @@ class identity_from_directory extends rcube_plugin
                             rcube::write_log('identity_from_directory',
                                 'Excluded identity ' . $identity_existing['identity_id'] . ' of user '
                                 . $this->rc->user->data['username'] . ' from automatic deletion even '
-                                . 'though it is not managed by this plugin; it\'s email address '
+                                . 'though it is not managed by this plugin; its email address '
                                 . $identity_existing['email'] . ' is matching "' . $exclude_delete_unmanaged_regex
                                 . '" (identity_from_directory_exclude_delete_unmanaged_regex).');
                         }
@@ -297,7 +297,7 @@ class identity_from_directory extends rcube_plugin
 
                     if (!($this->rc->user->delete_identity($identity_existing['identity_id'])) && $debug_plugin) {
                         rcube::write_log('identity_from_directory',
-                            'Could note delete identity '. $identity_existing['identity_id']
+                            'Could not delete identity '. $identity_existing['identity_id']
                             . ' with email address '.$identity_existing['email']);
                     }
                     $identity_existing_count--;
@@ -313,7 +313,7 @@ class identity_from_directory extends rcube_plugin
 
     /**
      * Search for an email address in an array of email addresses. The search
-     * will ignores differences in capitalization or Punycode/ACE.
+     * ignores differences in capitalization or Punycode/ACE.
      *
      * RFC 5321 (Simple Mail Transfer Protocol) section 2.3.11 leaves it up
      * to the host if the "local-part" in "local-part@domain" is case-

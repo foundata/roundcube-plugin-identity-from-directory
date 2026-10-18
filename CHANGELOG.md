@@ -28,6 +28,9 @@ and the project adheres to
   instead of directory attributes and searched `cn` only. The plugin now
   resolves the attributes to their `fieldmap` keys itself, so `search_fields`
   may list either, on every Roundcube version.
+- The signature example in the README put a URL-encoded website into the
+  link, which Roundcube's HTML sanitizing removed.
+- The README named the old option `identity_from_directory_deleteunmanaged`.
 - The Active Directory example in `config.inc.php.dist` mapped `company` the
   wrong way round.
 

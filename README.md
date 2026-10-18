@@ -60,7 +60,7 @@ $config['identity_from_directory_signature_template_html'] = '
     mailto: <a href="mailto:%email_url%">%email_html%</a><br />
     phone: <a href="tel:%phone_url%">%phone_html%</a><br />
     fax: <a href="tel:%fax_url%">%fax_html%</a><br />
-    web: <a href="%website_url%">%website_html%</a>
+    web: <a href="%website_html%">%website_html%</a>
 </p>';
 ```
 
@@ -102,7 +102,7 @@ release). Extract it into `plugins/`, all files have to be in
 Useful snippet if you have got a shell available on your target server:
 
 ```bash
-# set Rouncube's installation path, adapt if needed
+# set Roundcube's installation path, adapt if needed
 roundcube_install_dir="/var/lib/roundcube"
 
 # get version number of the latest release
@@ -130,7 +130,7 @@ The following command updates the
 via [Composer](https://getcomposer.org/download/):
 
 ```bash
-php composer.phar update --no-dev -o "foundata/identity_from_directory:*"`
+php composer.phar update --no-dev -o "foundata/identity_from_directory:*"
 ```
 
 ### Update from release tarball
@@ -165,12 +165,12 @@ Some additional notes:
 - Every attribute in `search_fields` needs an entry in the `fieldmap`, as
   `'username' => 'sAMAccountName'` for `sAMAccountName`. Instead of the
   attribute, `search_fields` may name the `fieldmap` key, here `username`.
-- Set `$config['identity_from_directory_deleteunmanaged'] = true` if you want to
-  **delete propably unwanted identities automatically**.
+- Set `$config['identity_from_directory_delete_unmanaged'] = true` if you want
+  to **delete probably unwanted identities automatically**.
 - Set `$config['identity_from_directory_handle_proxyaddresses'] = true` to
   **support searching for alias addresses in Active Directory's `proxyAddresses`
   field**. It may contain a CSV string like
-  `smtp:foo@exmaple.com,smtp:bar@example.net`.
+  `smtp:foo@example.com,smtp:bar@example.net`.
 - Set `$config['identity_from_directory_debug'] = true` to log the directory
   search and its result to Roundcube's log `identity_from_directory`.
 
@@ -183,7 +183,7 @@ Some additional notes:
   schema and is using Roundcube's built-in actions and hooks to handle the
   identity data.
 
-The plugin may work with older versions then listed above, but this is not
+The plugin may work with older versions than listed above, but this is not
 tested nor supported. We recommend using the latest stable Roundcube version and
 PHP 8.x, which the plugin is most tested with.
 

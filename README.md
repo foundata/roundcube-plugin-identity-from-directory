@@ -162,6 +162,9 @@ Some additional notes:
   email address as well as add or delete identities in the UI) or `3` (user can
   edit all params but not the email address and cannot add or delete identities
   in the UI) makes most sense.
+- Every attribute in `search_fields` needs an entry in the `fieldmap`, as
+  `'username' => 'sAMAccountName'` for `sAMAccountName`. Instead of the
+  attribute, `search_fields` may name the `fieldmap` key, here `username`.
 - Set `$config['identity_from_directory_deleteunmanaged'] = true` if you want to
   **delete propably unwanted identities automatically**.
 - Set `$config['identity_from_directory_handle_proxyaddresses'] = true` to

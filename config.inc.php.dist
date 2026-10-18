@@ -18,7 +18,9 @@ $config = [];
 // 4. Search only for active non-system user accounts (filter).
 // 5. Search in the directory object attributes "mail" and "sAMAccountName"
 //    (search_fields) for the username of the current Roundcube username
-//    ($this->rc->user->data['username'] will be used by this plugin).
+//    ($this->rc->user->data['username'] will be used by this plugin). Each
+//    search field has to appear in the fieldmap, either as an attribute
+//    ('mail') or as a Roundcube value name ('email').
 // 6. Define which directory object attributes to use for the Roundcube identity
 //    values and signature placeholders (fieldmap, the array keys are the names
 //    of the Roundcube values, the array values are the corresponding directory
@@ -55,7 +57,7 @@ $config['identity_from_directory_ldap'] = [
     'bind_pass' => 'password-of-service-user-defined-in-bind_dn',
     'scope' => 'sub', // available search modes: sub|base|list
     'filter' => '(&(sAMAccountType=805306368)(!(servicePrincipalName=*))(!(isCriticalSystemObject=TRUE))(!(userAccountControl:1.2.840.113556.1.4.803:=2)))',
-    'search_fields' => ['mail', 'sAMAccountName'],
+    'search_fields' => ['mail', 'sAMAccountName'], // attributes or value names from the fieldmap
     // fieldmap:
     // - key: value name in Roundcube
     // - values: corresponding attribute name in your LDAP

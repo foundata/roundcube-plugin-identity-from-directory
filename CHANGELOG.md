@@ -14,7 +14,13 @@ and the project adheres to
 
 ## [Unreleased]
 
-- Nothing worth mentioning right now.
+### Fixed
+
+- No identities were maintained with Roundcube 1.6.6 or later in most
+  setups: since then, Roundcube reads `search_fields` as `fieldmap` keys
+  instead of directory attributes and searched `cn` only. The plugin now
+  resolves the attributes to their `fieldmap` keys itself, so `search_fields`
+  may list either, on every Roundcube version.
 
 
 ## [2.2.1] - 2024-05-14

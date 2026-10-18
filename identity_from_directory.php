@@ -12,6 +12,7 @@ class identity_from_directory extends rcube_plugin
 
     private $rc;
     private $ldap;
+    private $search_fields = [];
 
 
     /**
@@ -50,12 +51,12 @@ class identity_from_directory extends rcube_plugin
         if ($this->init_ldap([
             'mail_host' => $this->rc->user->data['mail_host'],
         ])) {
-            // '*' does NOT search all fields but triggers the usage of 'search_fields' instead, see
-            // https://github.com/roundcube/roundcubemail/blob/master/program/lib/Roundcube/rcube_ldap.php#L900C49-L900C62
-            //
-            // This 'search_fields' array gets set to the plugin's $config['identity_from_directory_ldap']['search_fields']
-            // as connection property by $this->init_ldap(). So searching in '*' limits the fields to the plugin's config.
-            $results = $this->ldap->search('*', $this->rc->user->data['username'], true);
+            // Search in the field names $this->init_ldap() resolved from the plugin's
+            // $config['identity_from_directory_ldap']['search_fields'], not in '*': Roundcube
+            // 1.6.6 and later read the 'search_fields' connection property as field names,
+            // older versions as directory attributes. Explicit field names get mapped to the
+            // fieldmap's attributes by every version.
+            $results = $this->ldap->search($this->search_fields, $this->rc->user->data['username'], true);
 
             if (count($results->records) === 1) {
 
@@ -331,6 +332,49 @@ class identity_from_directory extends rcube_plugin
 
 
     /**
+     * Resolve search fields into field names (fieldmap keys without subtype).
+     *
+     * A search field may be a field name (e.g. 'email') or a directory
+     * attribute the fieldmap maps (e.g. 'mail', case-insensitive), which
+     * resolves to its field name. Roundcube 1.6.6 and later read the
+     * 'search_fields' property as field names, older versions as directory
+     * attributes, so configurations written for either keep working.
+     *
+     * @param array $search_fields Configured search fields.
+     * @param array $fieldmap Field names (keys) and directory attributes (values).
+     * @return array Field names and the search fields matching nothing.
+     */
+    public static function search_field_names($search_fields, $fieldmap)
+    {
+        $names = [];
+        $unknown = [];
+        foreach ((array) $search_fields as $search_field) {
+            $name = null;
+            foreach ($fieldmap as $key => $attribute) {
+                if (explode(':', $key)[0] === $search_field) {
+                    $name = $search_field;
+                    break;
+                }
+            }
+            if ($name === null) {
+                foreach ($fieldmap as $key => $attribute) {
+                    if (strcasecmp(explode(':', (string) $attribute)[0], $search_field) === 0) {
+                        $name = explode(':', $key)[0];
+                        break;
+                    }
+                }
+            }
+            if ($name === null) {
+                $unknown[] = $search_field;
+            } elseif (!in_array($name, $names, true)) {
+                $names[] = $name;
+            }
+        }
+        return [$names, $unknown];
+    }
+
+
+    /**
      * Initialize LDAP backend connection
      */
     private function init_ldap($args)
@@ -354,7 +398,7 @@ class identity_from_directory extends rcube_plugin
             $ldap_config['searchonly'] = true;
         }
         if (!array_key_exists('search_fields', $ldap_config) || !is_array($ldap_config['search_fields'])) {
-            $ldap_config['search_fields'] = ['mail', 'sAMAccountName', 'username'];
+            $ldap_config['search_fields'] = ['email', 'username'];
         }
         if (empty($ldap_config) ||
             empty($ldap_config['search_fields']) ||
@@ -381,8 +425,23 @@ class identity_from_directory extends rcube_plugin
             $ldap_config['fieldmap']['proxyaddresses'] = 'proxyAddresses';
         }
 
+        // resolve the search fields into field names (fieldmap keys)
+        [$this->search_fields, $unknown_search_fields] = self::search_field_names($ldap_config['search_fields'], $ldap_config['fieldmap']);
+        if ($debug_plugin && !empty($unknown_search_fields)) {
+            rcube::write_log('identity_from_directory',
+                'Ignoring search_fields without a fieldmap entry: ' . implode(', ', $unknown_search_fields)
+                . '; please check $config[\'identity_from_directory_ldap\'].');
+        }
+        if (empty($this->search_fields)) {
+            if ($debug_plugin) {
+                rcube::write_log('identity_from_directory',
+                    'No usable search_fields, please check $config[\'identity_from_directory_ldap\'].');
+            }
+            return false;
+        }
+
         // connect to the directory
-        $this->ldap = new identity_from_directory_ldap_backend($ldap_config, $debug_ldap, $mail_domain, $ldap_config['search_fields']);
+        $this->ldap = new identity_from_directory_ldap_backend($ldap_config, $debug_ldap, $mail_domain, $this->search_fields);
         return $this->ldap->ready;
     }
 }

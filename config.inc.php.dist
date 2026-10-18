@@ -67,9 +67,9 @@ $config['identity_from_directory_ldap'] = [
     // - key: value name in Roundcube
     // - values: corresponding attribute name in your LDAP
     //
-    // You can use the mapped fields keys (e.g. 'foo") as placeholders in
+    // You can use the mapped fields keys (e.g. 'foo') as placeholders in
     // $config['identity_from_directory_signature_template_plaintext'] and
-    // $config['identity_from_directory_signature_template_html']). See the
+    // $config['identity_from_directory_signature_template_html']. See the
     // comment there for details.
     'fieldmap' => [
         // mandatory RC identity fields
@@ -89,9 +89,11 @@ $config['identity_from_directory_ldap'] = [
 ];
 
 
-// optional fallback values that will be used if a LDAP attribute defined
-// in $config['identity_from_directory_ldap']['fieldmap'] provides no or empty
-// data. Just remove or add keys you do (not) need to have a fallback value for.
+// optional fallback values for the signature placeholders that will be used if
+// a LDAP attribute defined in $config['identity_from_directory_ldap']['fieldmap']
+// provides no or empty data. They only fill the signature, not the identity's
+// own fields (an identity's organization stays empty without directory data).
+// Just remove or add keys you do (not) need to have a fallback value for.
 $config['identity_from_directory_fallback_values'] = [
     'organization' => 'ACME Inc.',
     'phone' => '+49 123 123 123',
@@ -177,17 +179,19 @@ $config['identity_from_directory_update_signatures'] = true;
 // Signature templates
 //
 // You can use each key from $config['identity_from_directory_ldap']['fieldmap']
-// as %placeholder(_html|url)%. They will be replaced with the values from the
+// as %placeholder(_html|_url)%. They will be replaced with the values from
 // either the directory or $config['identity_from_directory_fallback_values']
 // (if there is no or empty data for this key in LDAP). Each value is available
 // in three ways (as provided by LDAP, with encoded HTML entities and URL encoded
-// for using it in URLs).
+// for using it in URLs). A placeholder without a value from either source stays
+// in the signature as written, so give optional fields a fallback value or
+// leave them out of the template.
 //
 // Example for 'foo':
 // - %foo%: raw value of 'foo'
 // - %foo_html%: HTML entities encoded value of 'foo'
 // - %foo_url%: URL encoded value of 'foo'. Additional optimizations are
-//   applied it the key is named 'email' (usage of Punycode for email domains),
+//   applied if the key is named 'email' (usage of Punycode for email domains),
 //   'phone' or 'fax' (stripping of chars not compatible with tel:// URLs)
 //
 // $config['identity_from_directory_signature_template_plaintext'] will be used
@@ -197,7 +201,7 @@ $config['identity_from_directory_update_signatures'] = true;
 // - The easiest way is the usage of base64 data URLs with e.g.
 //   data:image/png;base64,[...]:
 //   https://developer.mozilla.org/en-US/docs/Web/HTTP/Basics_of_HTTP/Data_URLs
-//   Most mail user agents (MUAs) are supporting this but check if the all over
+//   Most mail user agents (MUAs) are supporting this but check if the overall
 //   compatibility is good enough for you:
 //   https://www.caniemail.com/features/image-base64/
 // - The second option are CID (or Content-ID) images. They work by attaching

@@ -18,6 +18,7 @@ and the project adheres to
 
 - Debug log entries for a search without result and for `search_fields`
   without a `fieldmap` entry.
+- Hints for OpenLDAP in `config.inc.php.dist`.
 
 
 ### Fixed
@@ -27,6 +28,8 @@ and the project adheres to
   instead of directory attributes and searched `cn` only. The plugin now
   resolves the attributes to their `fieldmap` keys itself, so `search_fields`
   may list either, on every Roundcube version.
+- The Active Directory example in `config.inc.php.dist` mapped `company` the
+  wrong way round.
 
 
 ## [2.2.1] - 2024-05-14

@@ -46,10 +46,15 @@ $config = [];
 //     'phone' => 'telephoneNumber',
 //     'fax' => 'facsimileTelephoneNumber',
 //     'website' => 'wWWHomePage',
-//     'company' => 'organization',
+//     'organization' => 'company',
 //     'username' => 'sAMAccountName',
 //   ],
 // ];
+//
+// For OpenLDAP and most other LDAP servers, map 'username' to 'uid', search
+// in "mail" and "uid" and use a filter like '(objectClass=inetOrgPerson)'.
+// Further email addresses of a user can be mapped with subtypes, for example
+// 'email:other' => 'mailLocalAddress'.
 $config['identity_from_directory_ldap'] = [
     'hosts' => ['ldaps://dc01.contoso.com:636'],
     'base_dn' => 'DC=contoso,DC=com',

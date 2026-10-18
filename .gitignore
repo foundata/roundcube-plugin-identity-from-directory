@@ -234,4 +234,5 @@ $RECYCLE.BIN/
 
 ### Repository-specific files
 
-# none right now
+# Local plugin configuration, may hold directory credentials
+/config.inc.php

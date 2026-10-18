@@ -14,6 +14,12 @@ and the project adheres to
 
 ## [Unreleased]
 
+### Added
+
+- Debug log entries for a search without result and for `search_fields`
+  without a `fieldmap` entry.
+
+
 ### Fixed
 
 - No identities were maintained with Roundcube 1.6.6 or later in most

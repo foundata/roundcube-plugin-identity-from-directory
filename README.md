@@ -171,6 +171,8 @@ Some additional notes:
   **support searching for alias addresses in Active Directory's `proxyAddresses`
   field**. It may contain a CSV string like
   `smtp:foo@exmaple.com,smtp:bar@example.net`.
+- Set `$config['identity_from_directory_debug'] = true` to log the directory
+  search and its result to Roundcube's log `identity_from_directory`.
 
 
 ## Compatibility

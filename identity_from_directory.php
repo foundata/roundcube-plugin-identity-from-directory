@@ -131,6 +131,10 @@ class identity_from_directory extends rcube_plugin
                 rcube::write_log('identity_from_directory',
                     'Searching for '. $this->rc->user->data['username']
                     . ' returned more than one result; all were ignored as unambiguous assignment is not possible.');
+            } elseif ($debug_plugin) {
+                rcube::write_log('identity_from_directory',
+                    'Searching for '. $this->rc->user->data['username'] . ' in ' . implode(', ', $this->search_fields)
+                    . ' returned no result; check base_dn, filter, search_fields and fieldmap.');
             }
         }
         if (empty($user_data['email_list'])) {

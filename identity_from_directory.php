@@ -271,11 +271,14 @@ class identity_from_directory extends rcube_plugin
         // delete identities which are not managed by this plugin
         $delete_unmanaged = (bool) $this->rc->config->get('identity_from_directory_delete_unmanaged');
         $exclude_delete_unmanaged_regex = (string) $this->rc->config->get('identity_from_directory_exclude_delete_unmanaged_regex');
-        if ($delete_unmanaged) {
-            $identity_existing_count = count($identities_existing);
+        // Only when this login maintained at least one identity, so the cleanup
+        // never removes the last identity of a user. That includes the first
+        // login: Roundcube creates one identity from the username then, which
+        // may carry an address the directory does not know.
+        if ($delete_unmanaged && !empty($user_data['managed_identity_ids'])) {
             foreach ($identities_existing as $identity_existing) {
 
-                if ($identity_existing_count > 1 && !(in_array($identity_existing['identity_id'], $user_data['managed_identity_ids']))) {
+                if (!(in_array($identity_existing['identity_id'], $user_data['managed_identity_ids']))) {
 
                     if (!empty($exclude_delete_unmanaged_regex) && preg_match($exclude_delete_unmanaged_regex, $identity_existing['email'])) {
                         if ($debug_plugin) {
@@ -300,7 +303,6 @@ class identity_from_directory extends rcube_plugin
                             'Could not delete identity '. $identity_existing['identity_id']
                             . ' with email address '.$identity_existing['email']);
                     }
-                    $identity_existing_count--;
 
                 }
 

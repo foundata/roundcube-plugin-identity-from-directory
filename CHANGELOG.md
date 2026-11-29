@@ -28,6 +28,11 @@ and the project adheres to
   instead of directory attributes and searched `cn` only. The plugin now
   resolves the attributes to their `fieldmap` keys itself, so `search_fields`
   may list either, on every Roundcube version.
+- With `identity_from_directory_delete_unmanaged`, the identity Roundcube
+  creates from the username at a user's first login stayed until the second
+  login, next to the identities from the directory and marked as default like
+  the main one. Unmanaged identities are now deleted whenever the login
+  maintained at least one identity.
 - The signature example in the README put a URL-encoded website into the
   link, which Roundcube's HTML sanitizing removed.
 - The README named the old option `identity_from_directory_deleteunmanaged`.

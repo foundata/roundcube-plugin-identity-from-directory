@@ -338,6 +338,28 @@ class identity_from_directory extends rcube_plugin
 
 
     /**
+     * Return the configured search fields as a list.
+     *
+     * One search field may be given as a string, as Roundcube's own LDAP
+     * address book settings allow. Only a missing or empty setting selects
+     * the default fields 'email' and 'username'.
+     *
+     * @param mixed $search_fields Value of the 'search_fields' setting, null if missing.
+     * @return array List of search fields.
+     */
+    public static function configured_search_fields($search_fields)
+    {
+        if (is_string($search_fields)) {
+            $search_fields = trim($search_fields) === '' ? [] : [trim($search_fields)];
+        }
+        if (!is_array($search_fields) || empty($search_fields)) {
+            return ['email', 'username'];
+        }
+        return array_values($search_fields);
+    }
+
+
+    /**
      * Resolve search fields into field names (fieldmap keys without subtype).
      *
      * A search field may be a field name (e.g. 'email') or a directory
@@ -403,9 +425,8 @@ class identity_from_directory extends rcube_plugin
         if (!array_key_exists('searchonly', $ldap_config)) {
             $ldap_config['searchonly'] = true;
         }
-        if (!array_key_exists('search_fields', $ldap_config) || !is_array($ldap_config['search_fields'])) {
-            $ldap_config['search_fields'] = ['email', 'username'];
-        }
+        $ldap_config['search_fields'] = self::configured_search_fields(
+            array_key_exists('search_fields', $ldap_config) ? $ldap_config['search_fields'] : null);
         if (empty($ldap_config) ||
             empty($ldap_config['search_fields']) ||
             empty($ldap_config['fieldmap'])) {

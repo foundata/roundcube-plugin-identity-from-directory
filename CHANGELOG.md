@@ -44,6 +44,10 @@ and the project adheres to
   maintained at least one identity.
 - The signature example in the README put a URL-encoded website into the
   link, which Roundcube's HTML sanitizing removed.
+- `search_fields` given as a string, like `'search_fields' => 'sAMAccountName'`,
+  was silently replaced by the default fields `email` and `username`. A string
+  now counts as one search field; only a missing or empty `search_fields`
+  selects the default. (#9)
 - The README named the old option `identity_from_directory_deleteunmanaged`.
 - The Active Directory example in `config.inc.php.dist` mapped `company` the
   wrong way round.

@@ -20,7 +20,9 @@ $config = [];
 //    (search_fields) for the username of the current Roundcube username
 //    ($this->rc->user->data['username'] will be used by this plugin). Each
 //    search field has to appear in the fieldmap, either as an attribute
-//    ('mail') or as a Roundcube value name ('email').
+//    ('mail') or as a Roundcube value name ('email'). A single search field
+//    may also be given as a string, like 'sAMAccountName'. Without
+//    search_fields, the plugin searches in 'email' and 'username'.
 // 6. Define which directory object attributes to use for the Roundcube identity
 //    values and signature placeholders (fieldmap, the array keys are the names
 //    of the Roundcube values, the array values are the corresponding directory

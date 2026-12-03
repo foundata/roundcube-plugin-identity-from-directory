@@ -164,7 +164,9 @@ Some additional notes:
   in the UI) makes most sense.
 - Every attribute in `search_fields` needs an entry in the `fieldmap`, as
   `'username' => 'sAMAccountName'` for `sAMAccountName`. Instead of the
-  attribute, `search_fields` may name the `fieldmap` key, here `username`.
+  attribute, `search_fields` may name the `fieldmap` key, here `username`. A
+  single search field may be a string instead of a list, like
+  `'search_fields' => 'sAMAccountName'`.
 - Set `$config['identity_from_directory_delete_unmanaged'] = true` if you want
   to **delete probably unwanted identities automatically**.
 - Set `$config['identity_from_directory_handle_proxyaddresses'] = true` to

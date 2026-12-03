@@ -177,15 +177,18 @@ Some additional notes:
 
 ## Compatibility
 
-- Roundcube 1.6 or higher.
-- PHP 7.4 or higher.
+- Roundcube 1.6 and 1.7.
+- Every PHP version the Roundcube version in use supports: PHP 7.3 or newer
+  with Roundcube 1.6 and PHP 8.1 or newer with Roundcube 1.7, as required by
+  [Roundcube 1.6's `composer.json-dist`](https://github.com/roundcube/roundcubemail/blob/1.6.22/composer.json-dist)
+  and
+  [Roundcube 1.7's `composer.json`](https://github.com/roundcube/roundcubemail/blob/1.7.7/composer.json).
 - No special database requirements. This plugin does not adapt the database
   schema and is using Roundcube's built-in actions and hooks to handle the
   identity data.
 
-The plugin may work with older versions than listed above, but this is not
-tested nor supported. We recommend using the latest stable Roundcube version and
-PHP 8.x, which the plugin is most tested with.
+The plugin may work with older Roundcube versions, but this is neither tested
+nor supported.
 
 
 ## Licensing, copyright<a id="licensing-copyright"></a>

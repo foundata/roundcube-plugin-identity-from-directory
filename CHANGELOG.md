@@ -21,6 +21,13 @@ and the project adheres to
 - Hints for OpenLDAP in `config.inc.php.dist`.
 
 
+### Changed
+
+- The plugin supports the PHP versions of the supported Roundcube versions:
+  PHP 7.3 or newer with Roundcube 1.6, PHP 8.1 or newer with Roundcube 1.7.
+  `composer.json` now requires PHP 7.3 instead of 7.4.
+
+
 ### Fixed
 
 - No identities were maintained with Roundcube 1.6.6 or later in most

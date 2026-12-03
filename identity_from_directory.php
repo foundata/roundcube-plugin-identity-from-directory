@@ -13,6 +13,7 @@ class identity_from_directory extends rcube_plugin
     private $rc;
     private $ldap;
     private $search_fields = [];
+    private $debug = false;
 
 
     /**
@@ -39,255 +40,385 @@ class identity_from_directory extends rcube_plugin
         if ($this->ldap) {
             return $args;
         }
-        $debug_plugin = (bool) $this->rc->config->get('identity_from_directory_debug');
+        $this->debug = (bool) $this->rc->config->get('identity_from_directory_debug');
 
-        // get user's data from directory and prepare it for further processing
-        $user_data = [
-            'name' => '',
-            'email' => '', // default / main email address; IDN domains (no Punycode/ACE)
-            'email_list' => [], // list of all email addresses (main, default, aliases); IDN domains (no Punycode/ACE)
-            'managed_identity_ids' => [] // list of IDs of identities managed by this plugin
-        ];
-        if ($this->init_ldap([
-            'mail_host' => $this->rc->user->data['mail_host'],
-        ])) {
-            // Search in the field names $this->init_ldap() resolved from the plugin's
-            // $config['identity_from_directory_ldap']['search_fields'], not in '*': Roundcube
-            // 1.6.6 and later read the 'search_fields' connection property as field names,
-            // older versions as directory attributes. Explicit field names get mapped to the
-            // fieldmap's attributes by every version.
-            $results = $this->ldap->search($this->search_fields, $this->rc->user->data['username'], true);
-
-            if (count($results->records) === 1) {
-
-                $ad_handle_proxyaddresses = (bool) $this->rc->config->get('identity_from_directory_handle_proxyaddresses');
-                $exclude_alias_regex = (string) $this->rc->config->get('identity_from_directory_exclude_alias_regex');
-
-                $ldap_entry = $results->records[0];
-                if ($debug_plugin) {
-                    rcube::write_log('identity_from_directory',
-                        'Found a record for ' . $this->rc->user->data['username'] . ': '
-                        . print_r($ldap_entry, true));
-                }
-
-                $user_data['name'] = self::first_value($ldap_entry, 'name');
-                $user_data['email'] = rcube_utils::idn_to_utf8(trim(self::first_value($ldap_entry, 'email')));
-                if ($user_data['email'] === '') {
-                    if ($debug_plugin) {
-                        rcube::write_log('identity_from_directory',
-                            'The record for ' . $this->rc->user->data['username'] . ' has no email address in the field '
-                            . 'mapped as \'email\'; identities stay unchanged.');
-                    }
-                    return $args;
-                }
-                $user_data['email_list'][] = $user_data['email'];
-
-                foreach (array_keys($ldap_entry) as $key) {
-                    // add email addresses (main, aliases) to the list for the user
-                    if (preg_match('/^email($|:)/i', $key)) {
-                        foreach ((array) $ldap_entry[$key] as $alias) {
-                            $alias = rcube_utils::idn_to_utf8(trim($alias));
-                            if (empty($alias) || self::email_in_array($alias, $user_data['email_list'])) {
-                                continue;
-                            }
-                            if (strpos($alias, '@') === false || (!empty($exclude_alias_regex) && (preg_match($exclude_alias_regex, $alias)))) {
-                                if ($debug_plugin) {
-                                    rcube::write_log('identity_from_directory',
-                                        'Excluded ' . $alias . ' from handling as it is an invalid email address or matching "'
-                                        . $exclude_alias_regex . '" (identity_from_directory_exclude_alias_regex).');
-                                }
-                                continue;
-                            }
-                            $user_data['email_list'][] = $alias;
-                        }
-
-                    // handle Active Directory attribute "proxyAddresses"
-                    } elseif ($ad_handle_proxyaddresses && preg_match('/^proxyaddresses($|:)/i', $key)) {
-                        // The used library returns a string if there is only one value and
-                        // an array if there are multiple.
-                        [$proxyaddresses, $ignored] = self::proxy_addresses($ldap_entry[$key]);
-                        if ($debug_plugin && !empty($ignored)) {
-                            rcube::write_log('identity_from_directory',
-                                'Ignored proxyAddresses entries of a type other than smtp: ' . implode(', ', $ignored));
-                        }
-                        foreach ($proxyaddresses as $alias) {
-                            $alias = rcube_utils::idn_to_utf8($alias);
-                            if (empty($alias) || self::email_in_array($alias, $user_data['email_list'])) {
-                                continue;
-                            }
-                            if (strpos($alias, '@') === false || (!empty($exclude_alias_regex) && (preg_match($exclude_alias_regex, $alias)))) {
-                                if ($debug_plugin) {
-                                    rcube::write_log('identity_from_directory',
-                                        'Excluded '. $alias . ' from handling as it is an invalid email address or matching "'
-                                        . $exclude_alias_regex . '" (identity_from_directory_exclude_alias_regex).');
-                                }
-                                continue;
-                            }
-                            $user_data['email_list'][] = $alias;
-                        }
-
-                    // add LDAP data but exclude _ID, _raw_attrib etc. and do not overwrite already existing keys
-                    } elseif (strpos($key, '_') !== 0 && !array_key_exists($key, $user_data)) {
-                        $user_data[$key] = $ldap_entry[$key];
-                    }
-                }
-                $user_data['email_list'] = array_unique($user_data['email_list']);
-
-            } elseif ($debug_plugin && count($results->records) > 1) {
-                rcube::write_log('identity_from_directory',
-                    'Searching for '. $this->rc->user->data['username']
-                    . ' returned more than one result; all were ignored as unambiguous assignment is not possible.');
-            } elseif ($debug_plugin) {
-                rcube::write_log('identity_from_directory',
-                    'Searching for '. $this->rc->user->data['username'] . ' in ' . implode(', ', $this->search_fields)
-                    . ' returned no result; check base_dn, filter, search_fields and fieldmap.');
-            }
-        }
-        if (empty($user_data['email_list'])) {
+        $entry = $this->read_directory_entry();
+        if ($entry === null) {
             return $args;
         }
 
-        // get config and other data needed for further processing
-        $ldap_config = (array) $this->rc->config->get('identity_from_directory_ldap');
-        $signature_mode = self::signature_mode(
-            $this->rc->config->get('identity_from_directory_signature_mode'),
-            $this->rc->config->get('identity_from_directory_update_signatures'));
-        if ($signature_mode === null) {
-            if ($debug_plugin) {
-                rcube::write_log('identity_from_directory',
-                    'Unknown value ' . var_export($this->rc->config->get('identity_from_directory_signature_mode'), true)
-                    . ' of identity_from_directory_signature_mode; signatures stay untouched.');
-            }
-            $signature_mode = 'never';
+        $handle_proxyaddresses = (bool) $this->rc->config->get('identity_from_directory_handle_proxyaddresses');
+        $user_data = self::user_data($entry, $handle_proxyaddresses);
+        if ($user_data['email'] === '') {
+            $this->debug_log('The record for ' . $this->rc->user->data['username'] . ' has no email address in the field '
+                . 'mapped as \'email\'; identities stay unchanged.');
+            return $args;
         }
-        $use_html_signature = (bool) $this->rc->config->get('identity_from_directory_use_html_signature');
-        $wash_html_signature = (bool) $this->rc->config->get('identity_from_directory_wash_html_signature');
-        if ($use_html_signature) {
-            $signature_template = (string) $this->rc->config->get('identity_from_directory_signature_template_html');
-        } else {
-            $signature_template = (string) $this->rc->config->get('identity_from_directory_signature_template_plaintext');
+
+        [$addresses, $skipped] = self::collect_addresses($entry, $user_data['email'], $handle_proxyaddresses,
+            (string) $this->rc->config->get('identity_from_directory_exclude_alias_regex'));
+        foreach ($skipped as $message) {
+            $this->debug_log($message);
         }
-        $signature_fallback_values = (array) $this->rc->config->get('identity_from_directory_fallback_values');
+
+        $signature_settings = $this->signature_settings();
         $identities_existing = $this->rc->user->list_emails(); // list of all user emails (from identities), array with identity_id, name and email address
+        $managed_identity_ids = [];
+        foreach ($addresses as $email) {
+            $identity_id = $this->save_identity($email, $user_data['email'] === $email, $user_data,
+                $identities_existing, $signature_settings);
+            if ($identity_id !== null) {
+                $managed_identity_ids[] = $identity_id;
+            }
+        }
 
-        // maintain an identity for each of the user's determined email addresses
-        foreach ((array) $user_data['email_list'] as $email) {
-            $hook_to_use = 'identity_create';
-            $identity_id = 0; // often called 'iid' in other parts of RC sources
-            $is_standard = 0; // 1: use the identity as default (there can only be one)
+        $this->delete_unmanaged_identities($identities_existing, $managed_identity_ids);
 
-            foreach ($identities_existing as $identity_existing) {
-                // case-insensitive search to update an existing identity, even if
-                // there are differences in capitalization.
-                if (self::email_in_array($identity_existing['email'], [ $email ])) {
-                    $hook_to_use = 'identity_update';
-                    $identity_id = $identity_existing['identity_id'];
-                    break;
+        return $args;
+    }
+
+
+    /**
+     * Search the directory for the user's entry.
+     *
+     * @return array|null The only matching record as returned by rcube_ldap;
+     *                    null without a connection or without exactly one match.
+     */
+    private function read_directory_entry()
+    {
+        if (!$this->init_ldap(['mail_host' => $this->rc->user->data['mail_host']])) {
+            return null;
+        }
+
+        // Search in the field names $this->init_ldap() resolved from the plugin's
+        // $config['identity_from_directory_ldap']['search_fields'], not in '*': Roundcube
+        // 1.6.6 and later read the 'search_fields' connection property as field names,
+        // older versions as directory attributes. Explicit field names get mapped to the
+        // fieldmap's attributes by every version.
+        $results = $this->ldap->search($this->search_fields, $this->rc->user->data['username'], true);
+        $count = count($results->records);
+        if ($count === 1) {
+            if ($this->debug) {
+                $this->debug_log('Found a record for ' . $this->rc->user->data['username'] . ': '
+                    . print_r($results->records[0], true));
+            }
+            return $results->records[0];
+        }
+
+        if ($count > 1) {
+            $this->debug_log('Searching for ' . $this->rc->user->data['username']
+                . ' returned more than one result; all were ignored as unambiguous assignment is not possible.');
+        } else {
+            $this->debug_log('Searching for ' . $this->rc->user->data['username'] . ' in ' . implode(', ', $this->search_fields)
+                . ' returned no result; check base_dn, filter, search_fields and fieldmap.');
+        }
+        return null;
+    }
+
+
+    /**
+     * Collect the data of a directory record for the identities and the
+     * signature placeholders.
+     *
+     * 'name' and 'email' hold the first value of their field, the main
+     * address in its Unicode form. The other fields keep their value as
+     * returned by rcube_ldap, except the email fields, proxyAddresses when
+     * handled as addresses, and internal keys such as _raw_attrib.
+     *
+     * @param array $record Directory record as returned by rcube_ldap.
+     * @param bool $handle_proxyaddresses Whether proxyAddresses holds addresses.
+     * @return array User data by field name.
+     */
+    public static function user_data($record, $handle_proxyaddresses)
+    {
+        $user_data = [
+            'name' => self::first_value($record, 'name'),
+            'email' => rcube_utils::idn_to_utf8(trim(self::first_value($record, 'email'))), // main address; IDN domains (no Punycode/ACE)
+        ];
+        foreach ($record as $key => $value) {
+            $key = (string) $key;
+            if (preg_match('/^email($|:)/i', $key)
+                || ($handle_proxyaddresses && preg_match('/^proxyaddresses($|:)/i', $key))
+                || strpos($key, '_') === 0
+                || array_key_exists($key, $user_data)) {
+                continue;
+            }
+            $user_data[$key] = $value;
+        }
+        return $user_data;
+    }
+
+
+    /**
+     * Collect the addresses of a directory record.
+     *
+     * The main address comes first, then the further values of the email
+     * fields (such as 'email:other') and, with $handle_proxyaddresses, the
+     * smtp entries of proxyAddresses, in the order of the record. Each
+     * address appears once, compared case-insensitively and with IDN domains
+     * in Unicode; values without '@' or matching $exclude_alias_regex are
+     * left out.
+     *
+     * @param array $record Directory record as returned by rcube_ldap.
+     * @param string $main_email Main address (Unicode form).
+     * @param bool $handle_proxyaddresses Whether proxyAddresses holds addresses.
+     * @param string $exclude_alias_regex Regular expression for addresses to leave out, '' for none.
+     * @return array List of addresses (Unicode form) and list of debug
+     *               messages about left-out values.
+     */
+    public static function collect_addresses($record, $main_email, $handle_proxyaddresses, $exclude_alias_regex)
+    {
+        $addresses = [$main_email];
+        $messages = [];
+        foreach ($record as $key => $value) {
+            $key = (string) $key;
+            if (preg_match('/^email($|:)/i', $key)) {
+                $candidates = [];
+                foreach ((array) $value as $alias) {
+                    $candidates[] = rcube_utils::idn_to_utf8(trim($alias));
                 }
-            }
-
-            if ($user_data['email'] === $email) {
-                $is_standard = 1;
-            }
-
-            // see https://github.com/roundcube/roundcubemail/blob/master/program/actions/settings/identity_save.php for available keys
-            $identity_record = [
-                'user_id' => $this->rc->user->ID,
-                'standard' => $is_standard,
-                'name' => (!empty($user_data['name']) ? $user_data['name'] : $this->rc->user->data['username']),
-                'email' => $email,
-                'organization' => (array_key_exists('organization', $user_data) ? $user_data['organization'] : ''),
-            ];
-
-            // the current signature matters only to 'if_empty'; list_emails() has just
-            // returned the identity, so get_identity() finds it
-            $current_signature = '';
-            if ($signature_mode === 'if_empty' && $identity_id !== 0) {
-                $identity_current = $this->rc->user->get_identity($identity_id);
-                $current_signature = is_array($identity_current) ? (string) ($identity_current['signature'] ?? '') : '';
-            }
-
-            if (self::should_write_signature($signature_mode, $identity_id === 0, $current_signature)) {
-                // add signature to identity record, replace placeholders in the signature template with
-                // the values from the directory or $config['identity_from_directory_fallback_values']
-                $signature = self::replace_placeholders($signature_template, array_keys($ldap_config['fieldmap']),
-                    $email, $user_data, $signature_fallback_values, $identity_record);
-
-                $identity_record['html_signature'] = ($use_html_signature) ? 1 : 0;
-                $identity_record['signature'] = ($use_html_signature && $wash_html_signature) ? rcmail_action_settings_index::wash_html($signature) : $signature; // XSS protection
-            }
-
-            $plugin = $this->rc->plugins->exec_hook($hook_to_use, [
-                'id' => $identity_id,
-                'record' => $identity_record,
-            ]);
-
-            if (!$plugin['abort'] && !empty($plugin['record']['email'])) {
-                if ($identity_id === 0) {
-                    $identity_id = $this->rc->user->insert_identity($plugin['record']);
-                } else {
-                    $this->rc->user->update_identity($identity_id, $plugin['record']);
+            } elseif ($handle_proxyaddresses && preg_match('/^proxyaddresses($|:)/i', $key)) {
+                // rcube_ldap returns a string for one value and an array for several
+                [$candidates, $ignored] = self::proxy_addresses($value);
+                if (!empty($ignored)) {
+                    $messages[] = 'Ignored proxyAddresses entries of a type other than smtp: ' . implode(', ', $ignored);
                 }
-            }
-
-            if (empty($identity_id)) {
-                if ($debug_plugin) {
-                    rcube::write_log('identity_from_directory',
-                        'The identity for user \'' . $this->rc->user->data['username'] . '\' '
-                        . 'could not be saved' . (!empty($plugin['message']) ? ' ( ' . $plugin['message'] . ' ): ' : ': ')
-                        . print_r($identity_record, true));
-                }
+                $candidates = array_map(['rcube_utils', 'idn_to_utf8'], $candidates);
+            } else {
                 continue;
             }
 
-            // Store the ID of the identity as managed. Any optionally needed cleanup
-            // action gets a lot easier if there is a list of identities known to be
-            // managed for the current user by this plugin.
-            $user_data['managed_identity_ids'][] = $identity_id;
+            foreach ($candidates as $alias) {
+                if (empty($alias) || self::email_in_array($alias, $addresses)) {
+                    continue;
+                }
+                if (strpos($alias, '@') === false || (!empty($exclude_alias_regex) && preg_match($exclude_alias_regex, $alias))) {
+                    $messages[] = 'Excluded ' . $alias . ' from handling as it is an invalid email address or matching "'
+                        . $exclude_alias_regex . '" (identity_from_directory_exclude_alias_regex).';
+                    continue;
+                }
+                $addresses[] = $alias;
+            }
+        }
+        return [$addresses, $messages];
+    }
+
+
+    /**
+     * Read the signature settings.
+     *
+     * @return array Mode ('always', 'if_empty' or 'never'), template, format,
+     *               washing, fallback values and the field names usable as
+     *               placeholders.
+     */
+    private function signature_settings()
+    {
+        $mode = self::signature_mode(
+            $this->rc->config->get('identity_from_directory_signature_mode'),
+            $this->rc->config->get('identity_from_directory_update_signatures'));
+        if ($mode === null) {
+            $this->debug_log('Unknown value ' . var_export($this->rc->config->get('identity_from_directory_signature_mode'), true)
+                . ' of identity_from_directory_signature_mode; signatures stay untouched.');
+            $mode = 'never';
+        }
+        $use_html = (bool) $this->rc->config->get('identity_from_directory_use_html_signature');
+        $ldap_config = (array) $this->rc->config->get('identity_from_directory_ldap');
+        return [
+            'mode' => $mode,
+            'html' => $use_html,
+            'wash' => (bool) $this->rc->config->get('identity_from_directory_wash_html_signature'),
+            'template' => (string) $this->rc->config->get($use_html
+                ? 'identity_from_directory_signature_template_html'
+                : 'identity_from_directory_signature_template_plaintext'),
+            'fallback_values' => (array) $this->rc->config->get('identity_from_directory_fallback_values'),
+            'field_names' => array_keys($ldap_config['fieldmap']),
+        ];
+    }
+
+
+    /**
+     * Create or update the identity of an address.
+     *
+     * @param string $email Address of the identity (Unicode form).
+     * @param bool $is_standard Whether the identity is the default one.
+     * @param array $user_data User data, see user_data().
+     * @param array $identities_existing Identities of the user before this login, from rcube_user::list_emails().
+     * @param array $signature_settings See signature_settings().
+     * @return mixed ID of the saved identity, null if it could not be saved.
+     */
+    private function save_identity($email, $is_standard, $user_data, $identities_existing, $signature_settings)
+    {
+        $identity_id = self::find_identity_id($email, $identities_existing); // often called 'iid' in other parts of RC sources
+        $identity_record = self::identity_record($this->rc->user->ID, $this->rc->user->data['username'],
+            $email, $is_standard, $user_data);
+
+        // the current signature matters only to 'if_empty'; list_emails() has just
+        // returned the identity, so get_identity() finds it
+        $current_signature = '';
+        if ($signature_settings['mode'] === 'if_empty' && $identity_id !== 0) {
+            $identity_current = $this->rc->user->get_identity($identity_id);
+            $current_signature = is_array($identity_current) ? (string) ($identity_current['signature'] ?? '') : '';
+        }
+        if (self::should_write_signature($signature_settings['mode'], $identity_id === 0, $current_signature)) {
+            $identity_record = array_merge($identity_record,
+                $this->signature_fields($email, $user_data, $identity_record, $signature_settings));
         }
 
-        // delete identities which are not managed by this plugin
-        $delete_unmanaged = (bool) $this->rc->config->get('identity_from_directory_delete_unmanaged');
-        $exclude_delete_unmanaged_regex = (string) $this->rc->config->get('identity_from_directory_exclude_delete_unmanaged_regex');
-        // Only when this login maintained at least one identity, so the cleanup
-        // never removes the last identity of a user. That includes the first
-        // login: Roundcube creates one identity from the username then, which
-        // may carry an address the directory does not know.
-        if ($delete_unmanaged && !empty($user_data['managed_identity_ids'])) {
-            foreach ($identities_existing as $identity_existing) {
+        $plugin = $this->rc->plugins->exec_hook($identity_id === 0 ? 'identity_create' : 'identity_update', [
+            'id' => $identity_id,
+            'record' => $identity_record,
+        ]);
 
-                if (!(in_array($identity_existing['identity_id'], $user_data['managed_identity_ids']))) {
-
-                    if (!empty($exclude_delete_unmanaged_regex) && preg_match($exclude_delete_unmanaged_regex, $identity_existing['email'])) {
-                        if ($debug_plugin) {
-                            rcube::write_log('identity_from_directory',
-                                'Excluded identity ' . $identity_existing['identity_id'] . ' of user '
-                                . $this->rc->user->data['username'] . ' from automatic deletion even '
-                                . 'though it is not managed by this plugin; its email address '
-                                . $identity_existing['email'] . ' is matching "' . $exclude_delete_unmanaged_regex
-                                . '" (identity_from_directory_exclude_delete_unmanaged_regex).');
-                        }
-                        continue;
-                    }
-
-                    if ($debug_plugin) {
-                        rcube::write_log('identity_from_directory',
-                            'Deleting identity '. $identity_existing['identity_id'] .' with email address '
-                            . $identity_existing['email'] . ' because it is not managed by this plugin.');
-                    }
-
-                    if (!($this->rc->user->delete_identity($identity_existing['identity_id'])) && $debug_plugin) {
-                        rcube::write_log('identity_from_directory',
-                            'Could not delete identity '. $identity_existing['identity_id']
-                            . ' with email address '.$identity_existing['email']);
-                    }
-
-                }
-
+        if (!$plugin['abort'] && !empty($plugin['record']['email'])) {
+            if ($identity_id === 0) {
+                $identity_id = $this->rc->user->insert_identity($plugin['record']);
+            } else {
+                $this->rc->user->update_identity($identity_id, $plugin['record']);
             }
         }
 
-        return $args;
+        if (empty($identity_id)) {
+            $this->debug_log('The identity for user \'' . $this->rc->user->data['username'] . '\' '
+                . 'could not be saved' . (!empty($plugin['message']) ? ' ( ' . $plugin['message'] . ' ): ' : ': ')
+                . print_r($identity_record, true));
+            return null;
+        }
+        return $identity_id;
+    }
+
+
+    /**
+     * Find the existing identity of an address.
+     *
+     * The comparison ignores differences in capitalization and Punycode, so
+     * an identity gets updated even if its address is spelled differently.
+     *
+     * @param string $email Address to look for.
+     * @param array $identities_existing Identities as returned by rcube_user::list_emails().
+     * @return mixed ID of the first matching identity, 0 if there is none.
+     */
+    public static function find_identity_id($email, $identities_existing)
+    {
+        foreach ($identities_existing as $identity_existing) {
+            if (self::email_in_array($identity_existing['email'], [$email])) {
+                return $identity_existing['identity_id'];
+            }
+        }
+        return 0;
+    }
+
+
+    /**
+     * Build the identity record of an address, without signature.
+     *
+     * The name falls back to the username, the organization stays empty
+     * without directory data.
+     *
+     * @see https://github.com/roundcube/roundcubemail/blob/master/program/actions/settings/identity_save.php for available keys
+     *
+     * @param mixed $user_id Roundcube user ID.
+     * @param string $username Roundcube username.
+     * @param string $email Address of the identity.
+     * @param bool $is_standard Whether the identity is the default one (there can only be one).
+     * @param array $user_data User data, see user_data().
+     * @return array Identity record by column name.
+     */
+    public static function identity_record($user_id, $username, $email, $is_standard, $user_data)
+    {
+        return [
+            'user_id' => $user_id,
+            'standard' => $is_standard ? 1 : 0,
+            'name' => (!empty($user_data['name']) ? $user_data['name'] : $username),
+            'email' => $email,
+            'organization' => (array_key_exists('organization', $user_data) ? $user_data['organization'] : ''),
+        ];
+    }
+
+
+    /**
+     * Render the signature of an identity from the template.
+     *
+     * Placeholders get the values from the directory or
+     * $config['identity_from_directory_fallback_values'], see
+     * replace_placeholders(). HTML signatures get washed unless disabled
+     * (XSS protection).
+     *
+     * @param string $email Address of the identity.
+     * @param array $user_data User data, see user_data().
+     * @param array $identity_record Identity record, see identity_record().
+     * @param array $signature_settings See signature_settings().
+     * @return array The identity columns 'html_signature' and 'signature'.
+     */
+    private function signature_fields($email, $user_data, $identity_record, $signature_settings)
+    {
+        $signature = self::replace_placeholders($signature_settings['template'], $signature_settings['field_names'],
+            $email, $user_data, $signature_settings['fallback_values'], $identity_record);
+        if ($signature_settings['html'] && $signature_settings['wash']) {
+            $signature = rcmail_action_settings_index::wash_html($signature);
+        }
+        return [
+            'html_signature' => $signature_settings['html'] ? 1 : 0,
+            'signature' => $signature,
+        ];
+    }
+
+
+    /**
+     * Delete the identities this login did not maintain.
+     *
+     * Only with $config['identity_from_directory_delete_unmanaged'] and only
+     * when this login maintained at least one identity, so the cleanup never
+     * removes the last identity of a user. That includes the first login:
+     * Roundcube creates one identity from the username then, which may carry
+     * an address the directory does not know. Addresses matching
+     * $config['identity_from_directory_exclude_delete_unmanaged_regex'] stay.
+     *
+     * @param array $identities_existing Identities of the user before this login, from rcube_user::list_emails().
+     * @param array $managed_identity_ids IDs of the identities this login maintained.
+     */
+    private function delete_unmanaged_identities($identities_existing, $managed_identity_ids)
+    {
+        if (!$this->rc->config->get('identity_from_directory_delete_unmanaged') || empty($managed_identity_ids)) {
+            return;
+        }
+        $exclude_delete_unmanaged_regex = (string) $this->rc->config->get('identity_from_directory_exclude_delete_unmanaged_regex');
+        // IDs come as strings or integers, depending on the database driver
+        $managed_identity_ids = array_map('strval', $managed_identity_ids);
+
+        foreach ($identities_existing as $identity_existing) {
+            if (in_array((string) $identity_existing['identity_id'], $managed_identity_ids, true)) {
+                continue;
+            }
+
+            if (!empty($exclude_delete_unmanaged_regex) && preg_match($exclude_delete_unmanaged_regex, $identity_existing['email'])) {
+                $this->debug_log('Excluded identity ' . $identity_existing['identity_id'] . ' of user '
+                    . $this->rc->user->data['username'] . ' from automatic deletion even '
+                    . 'though it is not managed by this plugin; its email address '
+                    . $identity_existing['email'] . ' is matching "' . $exclude_delete_unmanaged_regex
+                    . '" (identity_from_directory_exclude_delete_unmanaged_regex).');
+                continue;
+            }
+
+            $this->debug_log('Deleting identity ' . $identity_existing['identity_id'] . ' with email address '
+                . $identity_existing['email'] . ' because it is not managed by this plugin.');
+            if (!$this->rc->user->delete_identity($identity_existing['identity_id'])) {
+                $this->debug_log('Could not delete identity ' . $identity_existing['identity_id']
+                    . ' with email address ' . $identity_existing['email']);
+            }
+        }
+    }
+
+
+    /**
+     * Write a message to the plugin's debug log, if enabled.
+     *
+     * @param string $message Message.
+     */
+    private function debug_log($message)
+    {
+        if ($this->debug) {
+            rcube::write_log('identity_from_directory', $message);
+        }
     }
 
 
@@ -562,7 +693,6 @@ class identity_from_directory extends rcube_plugin
         // Get config and set some fallback / default values; login_after() has
         // loaded it already. See this plugin's config.inc.php.dist for a detailed
         // description of the settings.
-        $debug_plugin = (bool) $this->rc->config->get('identity_from_directory_debug');
         $debug_ldap = (bool) $this->rc->config->get('ldap_debug');
         $mail_domain = (string) $this->rc->config->mail_domain($args['mail_host']);
 
@@ -575,19 +705,13 @@ class identity_from_directory extends rcube_plugin
         if (empty($ldap_config) ||
             empty($ldap_config['search_fields']) ||
             empty($ldap_config['fieldmap'])) {
-            if ($debug_plugin) {
-                rcube::write_log('identity_from_directory',
-                    'The plugin config seems to be invalid, please check $config[\'identity_from_directory_ldap\'].');
-            }
+            $this->debug_log('The plugin config seems to be invalid, please check $config[\'identity_from_directory_ldap\'].');
             return false;
         }
         if (!array_key_exists('name', $ldap_config['fieldmap']) ||
             !array_key_exists('email', $ldap_config['fieldmap']) ||
             !array_key_exists('organization', $ldap_config['fieldmap'])) {
-            if ($debug_plugin) {
-                rcube::write_log('identity_from_directory',
-                    'The plugin config seems to be invalid, please check $config[\'identity_from_directory_ldap\'][\'fieldmap\'].');
-            }
+            $this->debug_log('The plugin config seems to be invalid, please check $config[\'identity_from_directory_ldap\'][\'fieldmap\'].');
             return false;
         }
 
@@ -599,16 +723,12 @@ class identity_from_directory extends rcube_plugin
 
         // resolve the search fields into field names (fieldmap keys)
         [$this->search_fields, $unknown_search_fields] = self::search_field_names($ldap_config['search_fields'], $ldap_config['fieldmap']);
-        if ($debug_plugin && !empty($unknown_search_fields)) {
-            rcube::write_log('identity_from_directory',
-                'Ignoring search_fields without a fieldmap entry: ' . implode(', ', $unknown_search_fields)
+        if (!empty($unknown_search_fields)) {
+            $this->debug_log('Ignoring search_fields without a fieldmap entry: ' . implode(', ', $unknown_search_fields)
                 . '; please check $config[\'identity_from_directory_ldap\'].');
         }
         if (empty($this->search_fields)) {
-            if ($debug_plugin) {
-                rcube::write_log('identity_from_directory',
-                    'No usable search_fields, please check $config[\'identity_from_directory_ldap\'].');
-            }
+            $this->debug_log('No usable search_fields, please check $config[\'identity_from_directory_ldap\'].');
             return false;
         }
 

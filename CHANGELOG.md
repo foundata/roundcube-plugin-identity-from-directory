@@ -42,6 +42,9 @@ and the project adheres to
   `composer.json` now requires PHP 7.3 instead of 7.4.
 - The plugin loads its configuration once per login instead of twice (no
   functional change).
+- The login handling is split into methods for reading the directory entry,
+  collecting the addresses, building and saving an identity, rendering its
+  signature and deleting unmanaged identities (no functional change).
 
 
 ### Deprecated

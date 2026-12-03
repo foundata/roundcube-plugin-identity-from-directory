@@ -53,6 +53,10 @@ and the project adheres to
   `SIP:user@example.com`. Only entries of the type `smtp` (`SMTP:` primary,
   `smtp:` secondary, in any case) count as addresses now; the plugin ignores
   the others and names them in its debug log.
+- A directory record without a value in the field mapped as `email` caused PHP
+  warnings, and its alias addresses replaced the user's identities, including
+  the main one with `identity_from_directory_delete_unmanaged`. Such a record
+  now leaves the identities unchanged and gets a debug log entry.
 - The README named the old option `identity_from_directory_deleteunmanaged`.
 - The Active Directory example in `config.inc.php.dist` mapped `company` the
   wrong way round.

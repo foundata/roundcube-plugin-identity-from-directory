@@ -70,11 +70,17 @@ class identity_from_directory extends rcube_plugin
                         . print_r($ldap_entry, true));
                 }
 
-                $user_data['name'] = is_array($ldap_entry['name']) ? $ldap_entry['name'][0] : $ldap_entry['name'];
-                $user_data['email'] = rcube_utils::idn_to_utf8(trim(is_array($ldap_entry['email']) ? $ldap_entry['email'][0] : $ldap_entry['email']));
-                if (!empty($user_data['email'])) {
-                    $user_data['email_list'][] = $user_data['email'];
+                $user_data['name'] = self::first_value($ldap_entry, 'name');
+                $user_data['email'] = rcube_utils::idn_to_utf8(trim(self::first_value($ldap_entry, 'email')));
+                if ($user_data['email'] === '') {
+                    if ($debug_plugin) {
+                        rcube::write_log('identity_from_directory',
+                            'The record for ' . $this->rc->user->data['username'] . ' has no email address in the field '
+                            . 'mapped as \'email\'; identities stay unchanged.');
+                    }
+                    return $args;
                 }
+                $user_data['email_list'][] = $user_data['email'];
 
                 foreach (array_keys($ldap_entry) as $key) {
                     // add email addresses (main, aliases) to the list for the user
@@ -334,6 +340,29 @@ class identity_from_directory extends rcube_plugin
             $haystack_new[$key] = mb_strtolower(rcube_utils::idn_to_utf8(trim($value)), 'UTF-8');
         }
         return in_array(mb_strtolower(rcube_utils::idn_to_utf8(trim($needle)), 'UTF-8'), $haystack_new);
+    }
+
+
+    /**
+     * Return the first value of a field of a directory record.
+     *
+     * rcube_ldap returns a string for a single value and an array for
+     * several; a field without value is missing from the record.
+     *
+     * @param array $record Directory record as returned by rcube_ldap.
+     * @param string $field Field name (fieldmap key).
+     * @return string First value, or an empty string if there is none.
+     */
+    public static function first_value($record, $field)
+    {
+        if (!array_key_exists($field, $record)) {
+            return '';
+        }
+        $value = $record[$field];
+        if (is_array($value)) {
+            $value = empty($value) ? '' : reset($value);
+        }
+        return (is_string($value) || is_int($value) || is_float($value)) ? (string) $value : '';
     }
 
 

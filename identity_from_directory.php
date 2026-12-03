@@ -898,9 +898,9 @@ class identity_from_directory extends rcube_plugin
      * address. Other values come from the directory data, then from the
      * fallback values, then from the identity record; of a field with several
      * values, the first one counts. Placeholders without a value stay as
-     * written. The URL value of 'phone' and 'fax' keeps only
-     * "+" and digits for tel: URLs, the one of 'email' has the domain in
-     * Punycode for mailto: URLs.
+     * written. The URL value of 'phone' and 'fax' is the number for tel:
+     * URLs, see tel_number(), the one of 'email' has the domain in Punycode
+     * for mailto: URLs.
      *
      * @param string $template Signature template.
      * @param array $field_names Field names (fieldmap keys).
@@ -938,7 +938,7 @@ class identity_from_directory extends rcube_plugin
             $replace_url = '';
             if ($placeholder === 'phone' || $placeholder === 'fax') {
                 // strip some chars for "tel://" URL usage
-                $replace_url = urlencode(preg_replace('/[^+0-9]+/', '', $replace_raw));
+                $replace_url = urlencode(self::tel_number($replace_raw));
             } elseif ($placeholder === 'email') {
                 // use Punycode/ACE for "mailto://" URL usage
                 $replace_url = urlencode(rcube_utils::idn_to_ascii($replace_raw));
@@ -954,6 +954,23 @@ class identity_from_directory extends rcube_plugin
                                        $replace_url ], $signature);
         }
         return $signature;
+    }
+
+
+    /**
+     * Reduce a phone number to the characters of a tel: URL.
+     *
+     * Keeps "+" and digits. A trunk prefix "(0)" right after a "+" country
+     * code, as in "+49 (0)30 1234", is not dialed with the country code, so
+     * it goes first: the result is "+49301234", not the wrong "+490301234".
+     *
+     * @param string $number Phone number as written.
+     * @return string Number for a tel: URL.
+     */
+    public static function tel_number($number)
+    {
+        $number = preg_replace('/^(\s*\+\s*\d{1,3})\s*\(\s*0\s*\)/', '$1', (string) $number);
+        return preg_replace('/[^+0-9]+/', '', $number);
     }
 
 

@@ -214,7 +214,9 @@ $config['identity_from_directory_update_signatures'] = true;
 // - %foo_html%: HTML entities encoded value of 'foo'
 // - %foo_url%: URL encoded value of 'foo'. Additional optimizations are
 //   applied if the key is named 'email' (usage of Punycode for email domains),
-//   'phone' or 'fax' (stripping of chars not compatible with tel:// URLs)
+//   'phone' or 'fax' (only "+" and digits for tel: URLs; a trunk prefix "(0)"
+//   right after the country code goes, so "+49 (0)30 1234" becomes
+//   "+49301234")
 //
 // $config['identity_from_directory_signature_template_plaintext'] will be used
 // if $config['identity_from_directory_use_html_signature'] is false.

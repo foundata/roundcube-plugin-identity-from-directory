@@ -82,6 +82,14 @@ final class ReplacePlaceholdersTest extends TestCase
         );
     }
 
+    public function testDropsTheTrunkPrefixAfterTheCountryCodeInPhoneUrls(): void
+    {
+        self::assertSame(
+            'tel:%2B49301234567 +49 (0)30 1234-567',
+            self::replace('tel:%phone_url% %phone%', 'jane@example.com', ['phone' => '+49 (0)30 1234-567'])
+        );
+    }
+
     public function testUsesTheFirstValueOfAFieldWithSeveralValues(): void
     {
         self::assertSame(

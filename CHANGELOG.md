@@ -98,6 +98,9 @@ and the project adheres to
   the first value. Several values in the field mapped as `organization`, such
   as `o` in OpenLDAP, even made the login fail with a PHP error; the identity's
   organization is now the first value as well.
+- `%phone_url%` and `%fax_url%` turned an international number with a trunk
+  prefix, such as `+49 (0)30 1234`, into the wrong `+490301234`. A `(0)` right
+  after the country code is now left out: `+49301234`.
 
 
 ## [2.2.1] - 2024-05-14

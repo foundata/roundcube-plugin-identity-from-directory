@@ -32,6 +32,26 @@ final class IdentityRecordTest extends TestCase
         );
     }
 
+    public function testTakesTheFirstOrganizationOfSeveral(): void
+    {
+        $record = identity_from_directory::identity_record(
+            7,
+            'jdoe',
+            'jane@example.com',
+            true,
+            ['name' => 'Jane Doe', 'organization' => ['First Inc.', 'Second Inc.']]
+        );
+
+        self::assertSame('First Inc.', $record['organization']);
+    }
+
+    public function testUsesItsOwnNameIfGiven(): void
+    {
+        $record = identity_from_directory::identity_record(7, 'jdoe', 'press@example.com', false, ['name' => 'Jane Doe'], 'Press');
+
+        self::assertSame('Press', $record['name']);
+    }
+
     public function testFallsBackToTheUsernameAndAnEmptyOrganization(): void
     {
         $record = identity_from_directory::identity_record(7, 'jdoe', 'jane.alias@example.com', false, ['name' => '']);

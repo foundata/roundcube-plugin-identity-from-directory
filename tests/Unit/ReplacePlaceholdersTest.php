@@ -15,8 +15,8 @@ final class ReplacePlaceholdersTest extends TestCase
     private const FIELD_NAMES = ['name', 'email', 'organization', 'phone', 'fax', 'department'];
 
     /**
-     * @param array<string, string> $userData
-     * @param array<string, string> $fallbackValues
+     * @param array<string, string|list<string>> $userData
+     * @param array<string, string|list<string>> $fallbackValues
      * @param array<string, int|string> $identityRecord
      */
     private static function replace(
@@ -78,6 +78,19 @@ final class ReplacePlaceholdersTest extends TestCase
                 ['organization' => 'Directory Inc.', 'department' => '', 'name' => ''],
                 ['organization' => 'Fallback Inc.', 'department' => 'Fallback Dept.'],
                 ['organization' => 'Record Inc.', 'name' => 'jdoe']
+            )
+        );
+    }
+
+    public function testUsesTheFirstValueOfAFieldWithSeveralValues(): void
+    {
+        self::assertSame(
+            'Sales | +49 30 1234-567 | tel:%2B49301234567 | First Inc.',
+            self::replace(
+                '%department% | %phone_html% | tel:%phone_url% | %organization%',
+                'jane@example.com',
+                ['department' => ['Sales', 'Marketing'], 'phone' => ['+49 30 1234-567', '+49 30 7654-321']],
+                ['organization' => ['First Inc.', 'Second Inc.']]
             )
         );
     }

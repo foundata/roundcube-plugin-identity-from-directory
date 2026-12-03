@@ -694,8 +694,8 @@ class identity_from_directory extends rcube_plugin
      * Build the identity record of an address, without signature.
      *
      * Without a name of its own, the identity gets the user's name, which
-     * falls back to the username. The organization stays empty without
-     * directory data.
+     * falls back to the username. The organization is the first value of the
+     * directory field and stays empty without directory data.
      *
      * @see https://github.com/roundcube/roundcubemail/blob/master/program/actions/settings/identity_save.php for available keys
      *
@@ -717,7 +717,7 @@ class identity_from_directory extends rcube_plugin
             'standard' => $is_standard ? 1 : 0,
             'name' => $name,
             'email' => $email,
-            'organization' => (array_key_exists('organization', $user_data) ? $user_data['organization'] : ''),
+            'organization' => self::first_value($user_data, 'organization'),
         ];
     }
 
@@ -896,8 +896,9 @@ class identity_from_directory extends rcube_plugin
      * entities encoded) and %name_url% (URL encoded). The value of 'email' is
      * the address of the identity, so each alias identity gets its own
      * address. Other values come from the directory data, then from the
-     * fallback values, then from the identity record. Placeholders without a
-     * value stay as written. The URL value of 'phone' and 'fax' keeps only
+     * fallback values, then from the identity record; of a field with several
+     * values, the first one counts. Placeholders without a value stay as
+     * written. The URL value of 'phone' and 'fax' keeps only
      * "+" and digits for tel: URLs, the one of 'email' has the domain in
      * Punycode for mailto: URLs.
      *
@@ -921,12 +922,12 @@ class identity_from_directory extends rcube_plugin
                 // $user_data['email']). Otherwise, the same single email address value would
                 // be used for all of the user's identities (even the one of alias addresses).
                 $replace_raw = (string) $email;
-            } elseif (array_key_exists($placeholder, $user_data) && ((string) $user_data[$placeholder] !== '')) {
-                $replace_raw = (string) $user_data[$placeholder];
-            } elseif (array_key_exists($placeholder, $fallback_values) && ((string) $fallback_values[$placeholder] !== '')) {
-                $replace_raw = (string) $fallback_values[$placeholder];
-            } elseif (array_key_exists($placeholder, $identity_record) && ((string) $identity_record[$placeholder] !== '')) {
-                $replace_raw = (string) $identity_record[$placeholder];
+            } elseif (self::first_value($user_data, $placeholder) !== '') {
+                $replace_raw = self::first_value($user_data, $placeholder);
+            } elseif (self::first_value($fallback_values, $placeholder) !== '') {
+                $replace_raw = self::first_value($fallback_values, $placeholder);
+            } elseif (self::first_value($identity_record, $placeholder) !== '') {
+                $replace_raw = self::first_value($identity_record, $placeholder);
             } else {
                 continue;
             }
@@ -960,9 +961,10 @@ class identity_from_directory extends rcube_plugin
      * Return the first value of a field of a directory record.
      *
      * rcube_ldap returns a string for a single value and an array for
-     * several; a field without value is missing from the record.
+     * several; a field without value is missing from the record. The user
+     * data, fallback values and identity records follow the same shape.
      *
-     * @param array $record Directory record as returned by rcube_ldap.
+     * @param array $record Directory record as returned by rcube_ldap, or user data.
      * @param string $field Field name (fieldmap key).
      * @return string First value, or an empty string if there is none.
      */

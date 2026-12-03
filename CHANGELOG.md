@@ -93,6 +93,11 @@ and the project adheres to
 - The README named the old option `identity_from_directory_deleteunmanaged`.
 - The Active Directory example in `config.inc.php.dist` mapped `company` the
   wrong way round.
+- A signature placeholder of a directory field with several values, such as
+  two `telephoneNumber` values, became `Array` with a PHP warning. It now gets
+  the first value. Several values in the field mapped as `organization`, such
+  as `o` in OpenLDAP, even made the login fail with a PHP error; the identity's
+  organization is now the first value as well.
 
 
 ## [2.2.1] - 2024-05-14

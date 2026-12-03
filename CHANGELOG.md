@@ -53,6 +53,9 @@ and the project adheres to
 - The login handling is split into methods for reading the directory entry,
   collecting the addresses, building and saving an identity, rendering its
   signature and deleting unmanaged identities (no functional change).
+- The README recommends `$config['identities_level'] = 1` instead of `1` or
+  `3`, and explains why: Roundcube's levels 2 to 4 are meant for a single
+  identity and make every identity a user saves the default one.
 
 
 ### Deprecated

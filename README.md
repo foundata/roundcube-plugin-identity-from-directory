@@ -36,6 +36,7 @@ based on corresponding LDAP or Active Directory data.
   - [Update using Composer](#update-using-composer)
   - [Update from release tarball](#update-from-release-tarball)
 - [Configuration](#configuration)
+  - [Identities level](#identities-level)
   - [Alias addresses](#aliases)
   - [Addresses granted through groups](#group-identities)
   - [Images in HTML signatures](#signature-images)
@@ -159,12 +160,8 @@ Some additional notes:
 
 - All **plugin actions are only triggered during a user's login**. So logout and
   login again to test a new configuration.
-- This plugin is technically
-  **compatible with all values of Roundcube's `$config['identities_level']`**
-  config option. However, a value of `1` (user can edit all params but not the
-  email address as well as add or delete identities in the UI) or `3` (user can
-  edit all params but not the email address and cannot add or delete identities
-  in the UI) makes most sense.
+- Set Roundcube's **`$config['identities_level']` to `1`**, see
+  [Identities level](#identities-level).
 - Every attribute in `search_fields` needs an entry in the `fieldmap`, as
   `'username' => 'sAMAccountName'` for `sAMAccountName`. Instead of the
   attribute, `search_fields` may name the `fieldmap` key, here `username`. A
@@ -185,6 +182,29 @@ Some additional notes:
   as `SIP:` or `X500:` are ignored.
 - Set `$config['identity_from_directory_debug'] = true` to log the directory
   search and its result to Roundcube's log `identity_from_directory`.
+
+
+### Identities level<a id="identities-level"></a>
+
+The plugin works with every value of Roundcube's `$config['identities_level']`,
+but `1` fits it best. Roundcube's levels:
+
+- `0`: Users edit all fields of an identity, including the address, and add
+  or delete identities.
+- `1`: Like `0`, but users cannot change the address; an identity they add
+  gets the address of their login.
+- `2`, `3` and `4`: Meant for a single identity, which users edit with the
+  address (`2`), without it (`3`) or only its signature (`4`). Saving any
+  identity makes it the default one.
+
+With several identities from the directory, levels 2 to 4 turn an alias identity
+into the default one as soon as a user saves it, for example after editing its
+signature, until the next login makes the main address the default again. Level
+1 keeps the addresses from the directory locked, and saving an identity changes
+the default one only if the user asks for it. Users see buttons to add and
+delete identities, though: with `identity_from_directory_delete_unmanaged`, the
+next login deletes identities the directory does not provide, and it creates a
+deleted identity of a directory address again in any case.
 
 
 ### Alias addresses<a id="aliases"></a>

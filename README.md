@@ -36,6 +36,7 @@ based on corresponding LDAP or Active Directory data.
   - [Update using Composer](#update-using-composer)
   - [Update from release tarball](#update-from-release-tarball)
 - [Configuration](#configuration)
+  - [Alias addresses](#aliases)
   - [Images in HTML signatures](#signature-images)
 - [Compatibility](#compatibility)
 - [Licensing, copyright](#licensing-copyright)
@@ -183,6 +184,38 @@ Some additional notes:
   as `SIP:` or `X500:` are ignored.
 - Set `$config['identity_from_directory_debug'] = true` to log the directory
   search and its result to Roundcube's log `identity_from_directory`.
+
+
+### Alias addresses<a id="aliases"></a>
+
+Every `fieldmap` key `email` with a subtype, such as `email:other`, maps an
+attribute with further addresses of a user; each address gets an identity of
+its own. The attribute is up to you. With OpenLDAP, this could be `mailAlias`
+of the PostfixBook schema or `mailLocalAddress` of `inetLocalMailRecipient`:
+
+```php
+$config['identity_from_directory_ldap'] = [
+    'hosts' => ['ldaps://ldap.example.com:636'],
+    'base_dn' => 'ou=people,dc=example,dc=com',
+    'bind_dn' => 'uid=roundcube,ou=services,dc=example,dc=com',
+    'bind_pass' => 'password-of-service-user-defined-in-bind_dn',
+    'scope' => 'sub',
+    'filter' => '(objectClass=inetOrgPerson)',
+    'search_fields' => ['mail', 'uid'],
+    'fieldmap' => [
+        'name' => 'cn',
+        'email' => 'mail',
+        'email:other' => 'mailAlias',
+        'email:home' => 'mailLocalAddress',
+        'organization' => 'o',
+        'username' => 'uid',
+    ],
+];
+```
+
+Use a different subtype for each attribute, as a key can appear only once.
+Active Directory keeps alias addresses in `proxyAddresses`, see
+`identity_from_directory_handle_proxyaddresses` above.
 
 
 ### Images in HTML signatures<a id="signature-images"></a>

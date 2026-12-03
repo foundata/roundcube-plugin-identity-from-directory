@@ -169,6 +169,12 @@ Some additional notes:
   `'search_fields' => 'sAMAccountName'`.
 - Set `$config['identity_from_directory_delete_unmanaged'] = true` if you want
   to **delete probably unwanted identities automatically**.
+- Set `$config['identity_from_directory_signature_mode']` to choose **how the
+  plugin handles signatures**: `'always'` sets them from the template at each
+  login, `'if_empty'` only for identities without a signature, so users can
+  edit theirs, and `'never'` leaves them alone. Without this setting, the
+  deprecated `$config['identity_from_directory_update_signatures']` decides as
+  before: `true` works like `'always'`, `false` like `'never'`.
 - Set `$config['identity_from_directory_handle_proxyaddresses'] = true` to
   **support searching for alias addresses in Active Directory's `proxyAddresses`
   field**. Only its entries of the type `smtp` count as addresses, like

@@ -168,13 +168,33 @@ $config['identity_from_directory_delete_unmanaged'] = false;
 $config['identity_from_directory_exclude_delete_unmanaged_regex'] = '';
 
 
-// Switch for signature handling
+// Signature handling
 //
-// true: Overwrite existing signatures on each login (not only name, organization,
-// email and other attributes).
+// 'always': Set the signature of every identity from the template at each
+// login (not only name, organization, email and other attributes). Changes a
+// user made to a signature are lost at the next login.
 //
-// false: Do not touch or overwrite the signature of an identity (so a user can
-// still maintain the signature value and format in a self-reliant way).
+// 'if_empty': Set the signature only for an identity without one, such as a
+// new identity. A user can edit the signature and keep the changes; an
+// emptied signature gets the template again at the next login.
+//
+// 'never': Do not touch the signature of an identity (so a user can maintain
+// the signature value and format in a self-reliant way).
+//
+// Without this setting, the deprecated
+// $config['identity_from_directory_update_signatures'] decides: true works
+// like 'always', false like 'never'. It is therefore not set here, so existing
+// configurations keep their behavior. Any other value leaves signatures
+// untouched, like 'never'.
+//$config['identity_from_directory_signature_mode'] = 'always';
+
+
+// Deprecated, use $config['identity_from_directory_signature_mode'] instead.
+// Only used without identity_from_directory_signature_mode:
+//
+// true: Overwrite existing signatures on each login, like 'always'.
+//
+// false: Do not touch or overwrite the signature of an identity, like 'never'.
 $config['identity_from_directory_update_signatures'] = true;
 
 

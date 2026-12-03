@@ -21,6 +21,12 @@ and the project adheres to
 - Hints for OpenLDAP in `config.inc.php.dist`.
 - PHPUnit tests for the plugin's helpers (development only, not part of the
   release tarball).
+- New option `$config['identity_from_directory_signature_mode']`: `'always'`
+  sets signatures from the template at each login, `'if_empty'` only for
+  identities without a signature, so users can keep their own changes, and
+  `'never'` leaves signatures alone. Without it, the plugin behaves as before.
+  Thanks to BohdanYatsenkoDarkGroup for the idea and the first implementation.
+  (#13)
 
 
 ### Changed
@@ -30,6 +36,14 @@ and the project adheres to
   `composer.json` now requires PHP 7.3 instead of 7.4.
 - The plugin loads its configuration once per login instead of twice (no
   functional change).
+
+
+### Deprecated
+
+- `$config['identity_from_directory_update_signatures']`, use
+  `$config['identity_from_directory_signature_mode']` instead. The plugin still
+  reads the old option when the new one is not set: `true` works like
+  `'always'`, `false` like `'never'`.
 
 
 ### Fixed

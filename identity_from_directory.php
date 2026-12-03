@@ -149,7 +149,17 @@ class identity_from_directory extends rcube_plugin
 
         // get config and other data needed for further processing
         $ldap_config = (array) $this->rc->config->get('identity_from_directory_ldap');
-        $update_signatures = (bool) $this->rc->config->get('identity_from_directory_update_signatures');
+        $signature_mode = self::signature_mode(
+            $this->rc->config->get('identity_from_directory_signature_mode'),
+            $this->rc->config->get('identity_from_directory_update_signatures'));
+        if ($signature_mode === null) {
+            if ($debug_plugin) {
+                rcube::write_log('identity_from_directory',
+                    'Unknown value ' . var_export($this->rc->config->get('identity_from_directory_signature_mode'), true)
+                    . ' of identity_from_directory_signature_mode; signatures stay untouched.');
+            }
+            $signature_mode = 'never';
+        }
         $use_html_signature = (bool) $this->rc->config->get('identity_from_directory_use_html_signature');
         $wash_html_signature = (bool) $this->rc->config->get('identity_from_directory_wash_html_signature');
         if ($use_html_signature) {
@@ -189,7 +199,15 @@ class identity_from_directory extends rcube_plugin
                 'organization' => (array_key_exists('organization', $user_data) ? $user_data['organization'] : ''),
             ];
 
-            if ($update_signatures) {
+            // the current signature matters only to 'if_empty'; list_emails() has just
+            // returned the identity, so get_identity() finds it
+            $current_signature = '';
+            if ($signature_mode === 'if_empty' && $identity_id !== 0) {
+                $identity_current = $this->rc->user->get_identity($identity_id);
+                $current_signature = is_array($identity_current) ? (string) ($identity_current['signature'] ?? '') : '';
+            }
+
+            if (self::should_write_signature($signature_mode, $identity_id === 0, $current_signature)) {
                 // add signature to identity record, replace placeholders in the signature template with
                 // the values from the directory or $config['identity_from_directory_fallback_values']
                 $signature = self::replace_placeholders($signature_template, array_keys($ldap_config['fieldmap']),
@@ -294,6 +312,54 @@ class identity_from_directory extends rcube_plugin
             $haystack_new[$key] = mb_strtolower(rcube_utils::idn_to_utf8(trim($value)), 'UTF-8');
         }
         return in_array(mb_strtolower(rcube_utils::idn_to_utf8(trim($needle)), 'UTF-8'), $haystack_new);
+    }
+
+
+    /**
+     * Determine the signature mode.
+     *
+     * A missing or empty identity_from_directory_signature_mode leaves the
+     * decision to the deprecated identity_from_directory_update_signatures:
+     * true means 'always', false 'never'.
+     *
+     * @param mixed $mode Value of identity_from_directory_signature_mode.
+     * @param mixed $update_signatures Value of identity_from_directory_update_signatures.
+     * @return string|null 'always', 'if_empty' or 'never'; null for an unknown mode.
+     */
+    public static function signature_mode($mode, $update_signatures)
+    {
+        if ($mode === null || (is_string($mode) && trim($mode) === '')) {
+            return $update_signatures ? 'always' : 'never';
+        }
+        if (!is_string($mode)) {
+            return null;
+        }
+        $mode = strtolower(trim($mode));
+        return in_array($mode, ['always', 'if_empty', 'never'], true) ? $mode : null;
+    }
+
+
+    /**
+     * Decide whether a login writes the signature of an identity.
+     *
+     * 'always' writes it at every login, 'if_empty' only for a new identity
+     * or one without signature (only whitespace counts as none), 'never'
+     * not at all.
+     *
+     * @param string $mode Signature mode, see signature_mode().
+     * @param bool $is_new Whether the login creates the identity.
+     * @param string $current_signature Current signature of an existing identity.
+     * @return bool
+     */
+    public static function should_write_signature($mode, $is_new, $current_signature)
+    {
+        if ($mode === 'always') {
+            return true;
+        }
+        if ($mode === 'if_empty') {
+            return $is_new || trim((string) $current_signature) === '';
+        }
+        return false;
     }
 
 

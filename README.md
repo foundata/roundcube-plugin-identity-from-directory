@@ -114,7 +114,7 @@ version="$(curl -s -L https://api.github.com/repos/foundata/roundcube-plugin-ide
 printf '%s\n' "${version}"
 
 # download
-curl -L "https://github.com/foundata/roundcube-plugin-identity-from-directory/releases/download/v${version}/identity_from_directory-v${version}.tar.gz" \
+curl -f -L "https://github.com/foundata/roundcube-plugin-identity-from-directory/releases/download/v${version}/identity_from_directory-v${version}.tar.gz" \
   > "/tmp/identity_from_directory.tar.gz"
 
 # extract and cleanup

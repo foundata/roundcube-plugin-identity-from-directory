@@ -239,9 +239,10 @@ web: %website%
 
 // Switch: Also search the 'proxyAddresses' field for email alias addresses?
 //
-// 'proxyAddresses' is a Active Directory user attribute which may contain
-// a CSV string like 'smtp:foo@example.com,smtp:bar@example.net' or an
-// array with such values. They represent alias email addresses (if any).
+// 'proxyAddresses' is an Active Directory user attribute with values like
+// 'SMTP:foo@example.com' (primary address) and 'smtp:bar@example.net' (alias
+// address). Only values of the type smtp, in any case, count as email
+// addresses; other types such as 'SIP:', 'X500:' or 'X400:' are ignored.
 // The directory server needs to provide this field (which is the default
 // for MS Active Directory but not for most other LDAP servers out there;
 // Therefore this option defaults to false).

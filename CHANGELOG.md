@@ -48,6 +48,11 @@ and the project adheres to
   was silently replaced by the default fields `email` and `username`. A string
   now counts as one search field; only a missing or empty `search_fields`
   selects the default. (#9)
+- With `identity_from_directory_handle_proxyaddresses`, every `proxyAddresses`
+  entry containing an `@` became an identity, including types such as
+  `SIP:user@example.com`. Only entries of the type `smtp` (`SMTP:` primary,
+  `smtp:` secondary, in any case) count as addresses now; the plugin ignores
+  the others and names them in its debug log.
 - The README named the old option `identity_from_directory_deleteunmanaged`.
 - The Active Directory example in `config.inc.php.dist` mapped `company` the
   wrong way round.

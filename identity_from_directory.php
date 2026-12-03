@@ -97,15 +97,15 @@ class identity_from_directory extends rcube_plugin
 
                     // handle Active Directory attribute "proxyAddresses"
                     } elseif ($ad_handle_proxyaddresses && preg_match('/^proxyaddresses($|:)/i', $key)) {
-                        // originally a CSV string like 'smtp:foo@example.com,bar@example.net'.
-                        // The used library returns as string if there is only one address and
+                        // The used library returns a string if there is only one value and
                         // an array if there are multiple.
-                        $proxyaddresses = $ldap_entry[$key];
-                        if (!is_array($proxyaddresses)) {
-                            $proxyaddresses = [ $proxyaddresses ];
+                        [$proxyaddresses, $ignored] = self::proxy_addresses($ldap_entry[$key]);
+                        if ($debug_plugin && !empty($ignored)) {
+                            rcube::write_log('identity_from_directory',
+                                'Ignored proxyAddresses entries of a type other than smtp: ' . implode(', ', $ignored));
                         }
-                        foreach ((array) $proxyaddresses as $alias) {
-                            $alias = rcube_utils::idn_to_utf8(trim(preg_replace('/^smtp:(.+)/i', '\1', trim($alias), 1)));
+                        foreach ($proxyaddresses as $alias) {
+                            $alias = rcube_utils::idn_to_utf8($alias);
                             if (empty($alias) || self::email_in_array($alias, $user_data['email_list'])) {
                                 continue;
                             }
@@ -334,6 +334,37 @@ class identity_from_directory extends rcube_plugin
             $haystack_new[$key] = mb_strtolower(rcube_utils::idn_to_utf8(trim($value)), 'UTF-8');
         }
         return in_array(mb_strtolower(rcube_utils::idn_to_utf8(trim($needle)), 'UTF-8'), $haystack_new);
+    }
+
+
+    /**
+     * Split proxyAddresses values into mail addresses and other entries.
+     *
+     * Active Directory stores one "type:address" per value. Only the type
+     * smtp holds a mail address, in any case: "SMTP:" marks the primary and
+     * "smtp:" a secondary address. Other types such as "SIP:", "X500:" or
+     * "X400:", and values without a type, are no mail addresses.
+     *
+     * @param string|array $values One value or a list of values.
+     * @return array List of the mail addresses (without the type) and list of
+     *               the other, ignored values.
+     */
+    public static function proxy_addresses($values)
+    {
+        $addresses = [];
+        $ignored = [];
+        foreach ((array) $values as $value) {
+            $value = trim((string) $value);
+            if ($value === '') {
+                continue;
+            }
+            if (preg_match('/^smtp:(.+)$/is', $value, $matches) && trim($matches[1]) !== '') {
+                $addresses[] = trim($matches[1]);
+            } else {
+                $ignored[] = $value;
+            }
+        }
+        return [$addresses, $ignored];
     }
 
 

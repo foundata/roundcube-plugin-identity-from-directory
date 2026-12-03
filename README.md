@@ -171,8 +171,9 @@ Some additional notes:
   to **delete probably unwanted identities automatically**.
 - Set `$config['identity_from_directory_handle_proxyaddresses'] = true` to
   **support searching for alias addresses in Active Directory's `proxyAddresses`
-  field**. It may contain a CSV string like
-  `smtp:foo@example.com,smtp:bar@example.net`.
+  field**. Only its entries of the type `smtp` count as addresses, like
+  `SMTP:foo@example.com` (primary) and `smtp:bar@example.net`; other types such
+  as `SIP:` or `X500:` are ignored.
 - Set `$config['identity_from_directory_debug'] = true` to log the directory
   search and its result to Roundcube's log `identity_from_directory`.
 

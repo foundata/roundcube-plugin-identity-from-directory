@@ -33,6 +33,14 @@ and the project adheres to
 - README section on images in HTML signatures: `data:` URLs, which Roundcube
   converts into CID attachments when sending, externally hosted images and what
   the HTML washing keeps of them, with examples. (#3)
+- New option `$config['identity_from_directory_group_identities']`: identities
+  for addresses granted through directory groups, such as the address of a
+  shared mailbox or a distribution list. Rules map the groups of the user,
+  including nested ones in Active Directory, to an address read from the group
+  or from an object a lookup finds. These identities are updated at each login,
+  never become the default identity, and `delete_unmanaged` removes them when
+  the membership ends. A failed or incomplete search changes none of them and
+  deletes no identity. Without the option, nothing changes. (#15)
 
 
 ### Changed

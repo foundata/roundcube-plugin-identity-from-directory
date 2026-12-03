@@ -37,6 +37,7 @@ based on corresponding LDAP or Active Directory data.
   - [Update from release tarball](#update-from-release-tarball)
 - [Configuration](#configuration)
   - [Alias addresses](#aliases)
+  - [Addresses granted through groups](#group-identities)
   - [Images in HTML signatures](#signature-images)
 - [Compatibility](#compatibility)
 - [Licensing, copyright](#licensing-copyright)
@@ -216,6 +217,64 @@ $config['identity_from_directory_ldap'] = [
 Use a different subtype for each attribute, as a key can appear only once.
 Active Directory keeps alias addresses in `proxyAddresses`, see
 `identity_from_directory_handle_proxyaddresses` above.
+
+
+### Addresses granted through groups<a id="group-identities"></a>
+
+Users often may send as the address of a shared mailbox or a distribution
+list, and a directory group grants that right. With
+`$config['identity_from_directory_group_identities']`, the plugin searches the
+groups of the user at each login. Each group whose name (`cn`) matches a rule
+grants one address, read from the group itself or from the one object the
+rule's `lookup_filter` finds. The example lets members of
+`MailListSendAs_press` send as the address of the distribution list
+`MailList_press`, and members of `MailShareSendAs_info` as the address of the
+shared mailbox account `info`, also through nested groups:
+
+```php
+$config['identity_from_directory_group_identities'] = [
+    'base_dn' => 'OU=Mail,OU=Groups,DC=contoso,DC=com',
+    // %dn: the user's DN, escaped for the filter
+    'member_filter' => '(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=%dn))',
+    'rules' => [
+        [
+            'group_regex' => '/^MailListSendAs_(.+)$/i',
+            // $1: the first group of group_regex, escaped for the filter
+            'lookup_filter' => '(&(objectClass=group)(cn=MailList_$1))',
+            'address_attribute' => 'mail',
+            'name_attribute' => 'displayName',
+        ],
+        [
+            'group_regex' => '/^MailShareSendAs_(.+)$/i',
+            'lookup_filter' => '(&(objectCategory=person)(sAMAccountName=$1))',
+            'address_attribute' => 'mail',
+            'name_attribute' => 'displayName',
+        ],
+    ],
+    'signature' => 'none',
+];
+```
+
+With OpenLDAP, use a filter like `(&(objectClass=groupOfNames)(member=%dn))`,
+which does not follow nested groups. Lookups search below the `base_dn` of
+`identity_from_directory_ldap` unless a rule sets `lookup_base_dn`.
+[`config.inc.php.dist`](./config.inc.php.dist) describes every key.
+
+These identities are maintained like the ones of the user's own addresses:
+they are updated at each login and `identity_from_directory_exclude_alias_regex`
+applies to them, but they never become the default identity. Their signature
+stays untouched unless `'signature' => 'template'`. When a membership ends,
+`identity_from_directory_delete_unmanaged` deletes the identity at the next
+login. If a search fails, returns partial results or a lookup finds more than
+one object, the login changes no identity of a granted address and deletes no
+identity at all, so a directory outage does not remove them; Roundcube's
+error log names the reason.
+
+The identity only offers the address in Roundcube. Whether the user may send
+as it is up to the mail server, such as Postfix with
+[`smtpd_sender_login_maps`](https://www.postfix.org/postconf.5.html#smtpd_sender_login_maps)
+and `reject_sender_login_mismatch`. Base that map on the same groups, so the
+right is maintained once, in the directory.
 
 
 ### Images in HTML signatures<a id="signature-images"></a>

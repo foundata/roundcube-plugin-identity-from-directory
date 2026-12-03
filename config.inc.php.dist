@@ -267,6 +267,87 @@ web: %website%
 $config['identity_from_directory_handle_proxyaddresses'] = false;
 
 
+// Identities for addresses granted through directory groups (optional)
+//
+// Users often may send as the address of a shared mailbox or a distribution
+// list, granted through a directory group. With this setting, the plugin
+// searches the groups of the user at each login and maintains one identity
+// for each group that matches a rule. An empty array disables the feature.
+//
+// - 'base_dn': Search below this DN for the groups of the user.
+// - 'member_filter': Filter for these groups. %dn stands for the user's DN as
+//   the directory returned it, escaped for the filter. Active Directory
+//   follows nested groups with the matching rule 1.2.840.113556.1.4.1941:
+//   '(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=%dn))'
+//   OpenLDAP with groupOfNames (without nesting):
+//   '(&(objectClass=groupOfNames)(member=%dn))'
+// - 'rules': A group whose name (cn) matches the 'group_regex' of a rule
+//   grants one address; the first matching rule counts. Keys of a rule:
+//   - 'group_regex': Regular expression (preg_match()) for the group name.
+//   - 'lookup_filter' (optional): Filter for the object holding the address,
+//     such as a distribution list or a shared mailbox account. $0 stands for
+//     the whole match of 'group_regex', $1, $2 etc. for its groups, each
+//     escaped for the filter. Without 'lookup_filter', the address comes from
+//     the group itself.
+//   - 'lookup_base_dn' (optional): Search below this DN for that object.
+//     Default: 'base_dn' of $config['identity_from_directory_ldap'].
+//   - 'address_attribute': Attribute holding the address, such as 'mail'. Its
+//     first value counts.
+//   - 'name_attribute' (optional): Attribute holding the name of the
+//     identity, such as 'displayName'. Without it or without a value, the
+//     identity gets the user's name.
+// - 'signature': 'none' (default) leaves the signatures of these identities
+//   alone; 'template' handles them like those of the user's own identities,
+//   with the signature templates filled from the user's directory entry.
+//
+// These identities are updated at each login, never become the default
+// identity, and $config['identity_from_directory_exclude_alias_regex']
+// applies to them. When a membership ends, the identity is no longer
+// managed: $config['identity_from_directory_delete_unmanaged'] deletes it at
+// the next login, otherwise it stays. If the group search or a lookup fails,
+// returns partial results (for example beyond the 'sizelimit' of
+// $config['identity_from_directory_ldap']) or a lookup finds more than one
+// object, the login changes no identity of a granted address and deletes no
+// identity at all; Roundcube's error log names the reason. A lookup that
+// finds nothing, or an object without address, grants nothing (debug log).
+// The searches use the connection of $config['identity_from_directory_ldap']:
+// one search per login plus one per matching group with 'lookup_filter'.
+//
+// The identity only offers the address in Roundcube. The mail server decides
+// whether the user may send as it, for example Postfix with
+// smtpd_sender_login_maps and reject_sender_login_mismatch; base both on the
+// same groups.
+//
+// Example for Active Directory: members of the group "MailListSendAs_press"
+// may send as the address of the group "MailList_press" (a distribution
+// list), members of "MailShareSendAs_info" as the address of the account
+// "info" (a shared mailbox). Add
+// '(!(userAccountControl:1.2.840.113556.1.4.803:=2))' to a lookup filter to
+// skip disabled accounts, but note that Exchange keeps shared mailboxes as
+// disabled accounts.
+//
+// $config['identity_from_directory_group_identities'] = [
+//     'base_dn' => 'OU=Mail,OU=Groups,DC=contoso,DC=com',
+//     'member_filter' => '(&(objectClass=group)(member:1.2.840.113556.1.4.1941:=%dn))',
+//     'rules' => [
+//         [
+//             'group_regex' => '/^MailListSendAs_(.+)$/i',
+//             'lookup_filter' => '(&(objectClass=group)(cn=MailList_$1))',
+//             'address_attribute' => 'mail',
+//             'name_attribute' => 'displayName',
+//         ],
+//         [
+//             'group_regex' => '/^MailShareSendAs_(.+)$/i',
+//             'lookup_filter' => '(&(objectCategory=person)(sAMAccountName=$1))',
+//             'address_attribute' => 'mail',
+//             'name_attribute' => 'displayName',
+//         ],
+//     ],
+//     'signature' => 'none',
+// ];
+$config['identity_from_directory_group_identities'] = [];
+
+
 // Switch for signature format
 //
 // true: use HTML instead of plain text signatures.

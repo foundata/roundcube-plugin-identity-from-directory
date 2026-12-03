@@ -55,11 +55,13 @@ class identity_from_directory extends rcube_plugin
             return $args;
         }
 
+        $exclude_alias_regex = (string) $this->rc->config->get('identity_from_directory_exclude_alias_regex');
         [$addresses, $skipped] = self::collect_addresses($entry, $user_data['email'], $handle_proxyaddresses,
-            (string) $this->rc->config->get('identity_from_directory_exclude_alias_regex'));
+            $exclude_alias_regex);
         foreach ($skipped as $message) {
             $this->debug_log($message);
         }
+        $groups = $this->group_addresses($entry, $addresses, $exclude_alias_regex);
 
         $signature_settings = $this->signature_settings();
         $identities_existing = $this->rc->user->list_emails(); // list of all user emails (from identities), array with identity_id, name and email address
@@ -72,7 +74,21 @@ class identity_from_directory extends rcube_plugin
             }
         }
 
-        $this->delete_unmanaged_identities($identities_existing, $managed_identity_ids);
+        // identities of addresses granted through groups are never the default
+        // one and get a signature only with the group setting 'signature' => 'template'
+        $group_signature_settings = $signature_settings;
+        if ($groups['signature'] !== 'template') {
+            $group_signature_settings['mode'] = 'never';
+        }
+        foreach ($groups['addresses'] as $group_address) {
+            $identity_id = $this->save_identity($group_address['email'], false, $user_data,
+                $identities_existing, $group_signature_settings, $group_address['name']);
+            if ($identity_id !== null) {
+                $managed_identity_ids[] = $identity_id;
+            }
+        }
+
+        $this->delete_unmanaged_identities($identities_existing, $managed_identity_ids, $groups['complete']);
 
         return $args;
     }
@@ -205,6 +221,371 @@ class identity_from_directory extends rcube_plugin
 
 
     /**
+     * Determine the addresses the user may send as through directory groups.
+     *
+     * Searches the groups below the setting's base_dn that the member_filter
+     * finds for the user's DN. Each group whose name (cn) matches a rule
+     * grants one address: the rule's address_attribute of the group itself,
+     * or of the one object its lookup_filter finds. The addresses join the
+     * user's own ones only if they are new and not excluded by
+     * $config['identity_from_directory_exclude_alias_regex'].
+     *
+     * Any failure makes the result incomplete: an invalid setting, a failed
+     * search, partial results (such as of a size limit) or an ambiguous
+     * lookup. An incomplete result grants no address and gets logged as an
+     * error, so a short directory outage changes no identity.
+     *
+     * @param array $entry Directory record of the user as returned by rcube_ldap.
+     * @param array $known_addresses Addresses the user's own entry provides.
+     * @param string $exclude_alias_regex See collect_addresses().
+     * @return array 'addresses': the granted addresses (each with 'email',
+     *               'name' and 'group'), 'complete': whether the result is
+     *               complete, 'signature': the setting's signature handling.
+     */
+    private function group_addresses($entry, $known_addresses, $exclude_alias_regex)
+    {
+        $result = ['addresses' => [], 'complete' => true, 'signature' => 'none'];
+        $setting = $this->rc->config->get('identity_from_directory_group_identities');
+        if (empty($setting)) {
+            return $result;
+        }
+        $ldap_config = (array) $this->rc->config->get('identity_from_directory_ldap');
+        [$settings, $error] = self::group_settings($setting,
+            array_key_exists('base_dn', $ldap_config) ? (string) $ldap_config['base_dn'] : '');
+        if ($settings === null) {
+            return $this->group_search_failed('invalid setting identity_from_directory_group_identities: ' . $error);
+        }
+        $result['signature'] = $settings['signature'];
+
+        // the DN as the directory returned it, not built from the username
+        $user_dn = array_key_exists('ID', $entry) ? (string) rcube_ldap::dn_decode((string) $entry['ID']) : '';
+        if ($user_dn === '') {
+            return $this->group_search_failed('the directory record of ' . $this->rc->user->data['username'] . ' has no DN');
+        }
+
+        $filter = self::member_filter($settings['member_filter'], $user_dn);
+        $groups = $this->ldap->find_entries($settings['base_dn'], $filter, $settings['group_attributes']);
+        if ($groups === null) {
+            return $this->group_search_failed('the search for the groups of ' . $this->rc->user->data['username']
+                . ' below ' . $settings['base_dn'] . ' with ' . $filter . ' failed or returned partial results');
+        }
+        $group_names = [];
+        foreach ($groups as $group) {
+            $group_names[] = self::first_entry_value($group, 'cn');
+        }
+        $this->debug_log('The group search for ' . $this->rc->user->data['username'] . ' found ' . count($groups)
+            . ' group(s)' . (empty($group_names) ? '' : ': ' . implode(', ', $group_names)));
+
+        $granted = [];
+        foreach ($groups as $index => $group) {
+            $match = self::match_group_rule($group_names[$index], $settings['rules']);
+            if ($match === null) {
+                continue;
+            }
+            [$rule, $captures] = $match;
+            if ($rule['lookup_filter'] === '') {
+                $entries = [$group];
+            } else {
+                $lookup_filter = self::lookup_filter($rule['lookup_filter'], $captures);
+                $entries = $this->ldap->find_entries($rule['lookup_base_dn'], $lookup_filter,
+                    [$rule['address_attribute'], $rule['name_attribute']]);
+                $this->debug_log('Group ' . $group_names[$index] . ': lookup below ' . $rule['lookup_base_dn']
+                    . ' with ' . $lookup_filter . ' found ' . ($entries === null ? 'nothing (failed)' : count($entries) . ' object(s)'));
+            }
+            $decision = self::group_address($group_names[$index], $rule, $entries);
+            if ($decision['status'] === 'failed') {
+                return $this->group_search_failed($decision['message']);
+            }
+            $this->debug_log($decision['message']);
+            if ($decision['status'] === 'granted') {
+                $granted[] = ['email' => $decision['email'], 'name' => $decision['name'], 'group' => $group_names[$index]];
+            }
+        }
+
+        [$result['addresses'], $messages] = self::add_group_addresses($known_addresses, $granted, $exclude_alias_regex);
+        foreach ($messages as $message) {
+            $this->debug_log($message);
+        }
+        return $result;
+    }
+
+
+    /**
+     * Log an incomplete group search as an error.
+     *
+     * @param string $reason What failed.
+     * @return array Result of group_addresses() for an incomplete search.
+     */
+    private function group_search_failed($reason)
+    {
+        $message = ucfirst($reason) . '; identities of addresses granted through groups stay unchanged and no '
+            . 'identity is deleted at this login.';
+        rcube::raise_error(['code' => 500, 'file' => __FILE__, 'line' => __LINE__,
+            'message' => 'identity_from_directory: ' . $message], true, false);
+        $this->debug_log($message);
+        return ['addresses' => [], 'complete' => false, 'signature' => 'none'];
+    }
+
+
+    /**
+     * Validate the setting identity_from_directory_group_identities.
+     *
+     * @param mixed $setting Value of the setting.
+     * @param string $default_lookup_base_dn Base DN for lookups of rules without
+     *                                       lookup_base_dn: the user search's base_dn.
+     * @return array The normalized settings, or null and the reason why the
+     *               setting is invalid. Each rule gets every key, with ''
+     *               for a missing lookup_filter or name_attribute;
+     *               'group_attributes' lists the attributes the group search
+     *               needs.
+     */
+    public static function group_settings($setting, $default_lookup_base_dn)
+    {
+        if (!is_array($setting)) {
+            return [null, 'not an array'];
+        }
+        $settings = [];
+        foreach (['base_dn', 'member_filter'] as $key) {
+            if (!array_key_exists($key, $setting) || !is_string($setting[$key]) || trim($setting[$key]) === '') {
+                return [null, $key . ' is missing'];
+            }
+            $settings[$key] = trim($setting[$key]);
+        }
+        if (strpos($settings['member_filter'], '%dn') === false) {
+            return [null, 'member_filter does not contain %dn'];
+        }
+
+        $signature = array_key_exists('signature', $setting) ? $setting['signature'] : 'none';
+        $signature = is_string($signature) ? strtolower(trim($signature)) : $signature;
+        if (!in_array($signature, ['none', 'template'], true)) {
+            return [null, 'signature is neither \'none\' nor \'template\''];
+        }
+        $settings['signature'] = $signature;
+
+        if (!array_key_exists('rules', $setting) || !is_array($setting['rules']) || empty($setting['rules'])) {
+            return [null, 'rules are missing'];
+        }
+        $settings['rules'] = [];
+        $settings['group_attributes'] = ['cn'];
+        foreach (array_values($setting['rules']) as $number => $rule) {
+            $label = 'rule ' . ($number + 1);
+            if (!is_array($rule)) {
+                return [null, $label . ' is not an array'];
+            }
+            $normalized = [];
+            foreach (['group_regex', 'address_attribute', 'lookup_filter', 'name_attribute', 'lookup_base_dn'] as $key) {
+                $value = array_key_exists($key, $rule) ? $rule[$key] : '';
+                if (!is_string($value)) {
+                    return [null, $label . ': ' . $key . ' is not a string'];
+                }
+                $normalized[$key] = trim($value);
+            }
+            foreach (['group_regex', 'address_attribute'] as $key) {
+                if ($normalized[$key] === '') {
+                    return [null, $label . ': ' . $key . ' is missing'];
+                }
+            }
+            $regex_error = self::regex_error($normalized['group_regex']);
+            if ($regex_error !== null) {
+                return [null, $label . ': group_regex is invalid (' . $regex_error . ')'];
+            }
+            if ($normalized['lookup_base_dn'] === '') {
+                $normalized['lookup_base_dn'] = trim((string) $default_lookup_base_dn);
+            }
+            if ($normalized['lookup_filter'] !== '' && $normalized['lookup_base_dn'] === '') {
+                return [null, $label . ': no base DN for the lookup'];
+            }
+            if ($normalized['lookup_filter'] === '') {
+                $settings['group_attributes'][] = $normalized['address_attribute'];
+                if ($normalized['name_attribute'] !== '') {
+                    $settings['group_attributes'][] = $normalized['name_attribute'];
+                }
+            }
+            $settings['rules'][] = $normalized;
+        }
+        $settings['group_attributes'] = array_values(array_unique($settings['group_attributes']));
+        return [$settings, ''];
+    }
+
+
+    /**
+     * Check a regular expression.
+     *
+     * @param string $regex Regular expression for preg_match().
+     * @return string|null The error PCRE reports for it, null if it is valid.
+     */
+    public static function regex_error($regex)
+    {
+        $error = null;
+        set_error_handler(function ($errno, $errstr) use (&$error) {
+            $error = $errstr;
+            return true;
+        });
+        try {
+            $result = preg_match($regex, '');
+        } finally {
+            restore_error_handler();
+        }
+        if ($result === false) {
+            return $error !== null ? $error : 'preg_match() failed with error code ' . preg_last_error();
+        }
+        return null;
+    }
+
+
+    /**
+     * Insert the user's DN into the member filter.
+     *
+     * @param string $template Member filter with %dn.
+     * @param string $dn DN of the user.
+     * @return string Filter with the DN escaped for an LDAP filter (RFC 4515).
+     */
+    public static function member_filter($template, $dn)
+    {
+        return str_replace('%dn', ldap_escape($dn, '', LDAP_ESCAPE_FILTER), $template);
+    }
+
+
+    /**
+     * Insert the captures of a group_regex into a lookup filter.
+     *
+     * $0 is the whole match, $1 to $9 (and further) the groups; a reference
+     * to a group that did not participate becomes empty. Each capture is
+     * escaped for an LDAP filter (RFC 4515), so a group name containing
+     * filter metacharacters such as *, ( or ) cannot widen the lookup.
+     *
+     * @param string $template Lookup filter with $0, $1 etc.
+     * @param array $captures Captures of preg_match().
+     * @return string Filter.
+     */
+    public static function lookup_filter($template, $captures)
+    {
+        return preg_replace_callback('/\$(\d+)/', function ($reference) use ($captures) {
+            $index = (int) $reference[1];
+            $value = array_key_exists($index, $captures) ? (string) $captures[$index] : '';
+            return ldap_escape($value, '', LDAP_ESCAPE_FILTER);
+        }, $template);
+    }
+
+
+    /**
+     * Find the first rule whose group_regex matches a group name.
+     *
+     * @param string $group_name Name (cn) of the group.
+     * @param array $rules Rules, see group_settings().
+     * @return array|null The rule and the captures of its group_regex, null
+     *                    if no rule matches.
+     */
+    public static function match_group_rule($group_name, $rules)
+    {
+        if ((string) $group_name === '') {
+            return null;
+        }
+        foreach ($rules as $rule) {
+            if (preg_match($rule['group_regex'], (string) $group_name, $captures)) {
+                return [$rule, $captures];
+            }
+        }
+        return null;
+    }
+
+
+    /**
+     * Decide which address a group grants.
+     *
+     * @param string $group_name Name (cn) of the group.
+     * @param array $rule The matching rule, see group_settings().
+     * @param array|null $entries The group itself for a rule without lookup,
+     *                            otherwise the objects the lookup found; null
+     *                            if the lookup failed or was incomplete.
+     * @return array 'status': 'granted' with 'email' and 'name', 'none' if
+     *               the group grants no address, 'failed' if the result
+     *               cannot be trusted; 'message' for the log.
+     */
+    public static function group_address($group_name, $rule, $entries)
+    {
+        $result = ['status' => 'none', 'email' => '', 'name' => '', 'message' => ''];
+        $source = $rule['lookup_filter'] === '' ? 'the group itself' : 'the object of the lookup';
+        if ($entries === null) {
+            $result['status'] = 'failed';
+            $result['message'] = 'the lookup for group ' . $group_name . ' failed or returned partial results';
+            return $result;
+        }
+        if (count($entries) > 1) {
+            $result['status'] = 'failed';
+            $result['message'] = 'the lookup for group ' . $group_name . ' found ' . count($entries)
+                . ' objects instead of one';
+            return $result;
+        }
+        if (count($entries) === 0) {
+            $result['message'] = 'Group ' . $group_name . ' grants no address: the lookup found no object.';
+            return $result;
+        }
+        $entry = reset($entries);
+        $email = rcube_utils::idn_to_utf8(trim(self::first_entry_value($entry, $rule['address_attribute'])));
+        if (strpos($email, '@') === false) {
+            $result['message'] = 'Group ' . $group_name . ' grants no address: ' . $source . ' has no address in '
+                . $rule['address_attribute'] . '.';
+            return $result;
+        }
+        $result['status'] = 'granted';
+        $result['email'] = $email;
+        $result['name'] = $rule['name_attribute'] === '' ? '' : trim(self::first_entry_value($entry, $rule['name_attribute']));
+        $result['message'] = 'Group ' . $group_name . ' grants ' . $email . ' (from ' . $source . ').';
+        return $result;
+    }
+
+
+    /**
+     * Add the addresses granted through groups to the user's own ones.
+     *
+     * An address joins only if it is new (compared like the user's own
+     * addresses) and does not match the exclude regex.
+     *
+     * @param array $known_addresses The user's own addresses.
+     * @param array $granted Granted addresses, each with 'email', 'name' and 'group'.
+     * @param string $exclude_alias_regex See collect_addresses().
+     * @return array The granted addresses that join and debug messages about the others.
+     */
+    public static function add_group_addresses($known_addresses, $granted, $exclude_alias_regex)
+    {
+        $accepted = [];
+        $messages = [];
+        foreach ($granted as $address) {
+            if (self::email_in_array($address['email'], $known_addresses)) {
+                $messages[] = 'Group ' . $address['group'] . ': ' . $address['email'] . ' is already one of the user\'s addresses.';
+                continue;
+            }
+            if (!empty($exclude_alias_regex) && preg_match($exclude_alias_regex, $address['email'])) {
+                $messages[] = 'Excluded ' . $address['email'] . ' (group ' . $address['group'] . ') from handling as it is matching "'
+                    . $exclude_alias_regex . '" (identity_from_directory_exclude_alias_regex).';
+                continue;
+            }
+            $known_addresses[] = $address['email'];
+            $accepted[] = $address;
+        }
+        return [$accepted, $messages];
+    }
+
+
+    /**
+     * Return the first value of an attribute of an entry from find_entries().
+     *
+     * @param array $entry Entry with lowercase attribute names and lists of values.
+     * @param string $attribute Attribute name, in any case.
+     * @return string First value, or an empty string if there is none.
+     */
+    public static function first_entry_value($entry, $attribute)
+    {
+        $attribute = strtolower((string) $attribute);
+        if ($attribute === '' || !array_key_exists($attribute, $entry) || empty($entry[$attribute])) {
+            return '';
+        }
+        return (string) reset($entry[$attribute]);
+    }
+
+
+    /**
      * Read the signature settings.
      *
      * @return array Mode ('always', 'if_empty' or 'never'), template, format,
@@ -244,13 +625,14 @@ class identity_from_directory extends rcube_plugin
      * @param array $user_data User data, see user_data().
      * @param array $identities_existing Identities of the user before this login, from rcube_user::list_emails().
      * @param array $signature_settings See signature_settings().
+     * @param string $name Name of the identity; '' for the user's name.
      * @return mixed ID of the saved identity, null if it could not be saved.
      */
-    private function save_identity($email, $is_standard, $user_data, $identities_existing, $signature_settings)
+    private function save_identity($email, $is_standard, $user_data, $identities_existing, $signature_settings, $name = '')
     {
         $identity_id = self::find_identity_id($email, $identities_existing); // often called 'iid' in other parts of RC sources
         $identity_record = self::identity_record($this->rc->user->ID, $this->rc->user->data['username'],
-            $email, $is_standard, $user_data);
+            $email, $is_standard, $user_data, $name);
 
         // the current signature matters only to 'if_empty'; list_emails() has just
         // returned the identity, so get_identity() finds it
@@ -311,8 +693,9 @@ class identity_from_directory extends rcube_plugin
     /**
      * Build the identity record of an address, without signature.
      *
-     * The name falls back to the username, the organization stays empty
-     * without directory data.
+     * Without a name of its own, the identity gets the user's name, which
+     * falls back to the username. The organization stays empty without
+     * directory data.
      *
      * @see https://github.com/roundcube/roundcubemail/blob/master/program/actions/settings/identity_save.php for available keys
      *
@@ -321,14 +704,18 @@ class identity_from_directory extends rcube_plugin
      * @param string $email Address of the identity.
      * @param bool $is_standard Whether the identity is the default one (there can only be one).
      * @param array $user_data User data, see user_data().
+     * @param string $name Name of the identity; '' for the user's name.
      * @return array Identity record by column name.
      */
-    public static function identity_record($user_id, $username, $email, $is_standard, $user_data)
+    public static function identity_record($user_id, $username, $email, $is_standard, $user_data, $name = '')
     {
+        if ((string) $name === '') {
+            $name = !empty($user_data['name']) ? $user_data['name'] : $username;
+        }
         return [
             'user_id' => $user_id,
             'standard' => $is_standard ? 1 : 0,
-            'name' => (!empty($user_data['name']) ? $user_data['name'] : $username),
+            'name' => $name,
             'email' => $email,
             'organization' => (array_key_exists('organization', $user_data) ? $user_data['organization'] : ''),
         ];
@@ -372,13 +759,21 @@ class identity_from_directory extends rcube_plugin
      * Roundcube creates one identity from the username then, which may carry
      * an address the directory does not know. Addresses matching
      * $config['identity_from_directory_exclude_delete_unmanaged_regex'] stay.
+     * After an incomplete group search, all identities stay: the plugin cannot
+     * tell the identities of granted addresses from others then.
      *
      * @param array $identities_existing Identities of the user before this login, from rcube_user::list_emails().
      * @param array $managed_identity_ids IDs of the identities this login maintained.
+     * @param bool $groups_complete Whether the group search, if any, was complete.
      */
-    private function delete_unmanaged_identities($identities_existing, $managed_identity_ids)
+    private function delete_unmanaged_identities($identities_existing, $managed_identity_ids, $groups_complete)
     {
         if (!$this->rc->config->get('identity_from_directory_delete_unmanaged') || empty($managed_identity_ids)) {
+            return;
+        }
+        if (!$groups_complete) {
+            $this->debug_log('No identities of ' . $this->rc->user->data['username'] . ' were deleted, as the group '
+                . 'search was incomplete.');
             return;
         }
         $exclude_delete_unmanaged_regex = (string) $this->rc->config->get('identity_from_directory_exclude_delete_unmanaged_regex');
@@ -750,5 +1145,63 @@ class identity_from_directory_ldap_backend extends rcube_ldap
     {
         parent::__construct($props, $debug, $mail_domain);
         $this->prop['search_fields'] = (array) $search;
+    }
+
+
+    /**
+     * Search the directory with a filter of the plugin's own, through the
+     * address book's connection (subtree scope, its size and time limits).
+     *
+     * @param string $base_dn Base DN.
+     * @param string $filter LDAP filter, values in it already escaped.
+     * @param array $attributes Attributes to return.
+     * @return array|null Entries, see entries_from_result(); null if the
+     *                    search failed or returned partial results.
+     */
+    public function find_entries($base_dn, $filter, $attributes)
+    {
+        if (!$this->ready) {
+            return null;
+        }
+        $attributes = array_values(array_unique(array_filter(array_map('strval', (array) $attributes), 'strlen')));
+        $result = $this->ldap->search($base_dn, $filter, 'sub', $attributes);
+        if (!$result) {
+            return null;
+        }
+        // PHP hands out the entries of a search that hit a size or
+        // administrative limit like a complete result; only the result code
+        // of the search tells them apart.
+        if (!ldap_parse_result($result->get('conn'), $result->get('result'), $code) || $code !== 0) {
+            return null;
+        }
+        return self::entries_from_result($result->entries());
+    }
+
+
+    /**
+     * Convert the result of ldap_get_entries().
+     *
+     * @param array $result Result of ldap_get_entries().
+     * @return array List of entries: lowercase attribute names with lists of
+     *               values, the entry's DN under 'dn'.
+     */
+    public static function entries_from_result($result)
+    {
+        $entries = [];
+        $count = (is_array($result) && isset($result['count'])) ? (int) $result['count'] : 0;
+        for ($i = 0; $i < $count; $i++) {
+            $raw = $result[$i];
+            $entry = ['dn' => [(string) $raw['dn']]];
+            for ($j = 0; $j < (int) $raw['count']; $j++) {
+                $attribute = strtolower((string) $raw[$j]);
+                $values = [];
+                for ($k = 0; $k < (int) $raw[$raw[$j]]['count']; $k++) {
+                    $values[] = (string) $raw[$raw[$j]][$k];
+                }
+                $entry[$attribute] = $values;
+            }
+            $entries[] = $entry;
+        }
+        return $entries;
     }
 }

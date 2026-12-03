@@ -20,30 +20,40 @@ development dependencies for PHP 7.3, the lowest supported version
 serves every PHP version. Run the tests on the lowest supported PHP version and
 on a current one.
 
-Without a local PHP, use rootless Podman and the official images. In the
-repository's root directory:
+Without a local PHP, use rootless Podman. The official PHP images lack the
+`ldap` extension, whose `ldap_escape()` the plugin uses for group searches; the
+tests that need it are skipped without it. The PHP 8.6 image also lacks
+`mbstring`, which Roundcube and the plugin need. Build an image per PHP version
+once, in the repository's root directory:
+
+```bash
+podman build -t localhost/php-plugin-tests:7.3-cli -f - . <<'EOF'
+FROM docker.io/library/php:7.3-cli
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libldap2-dev \
+    && docker-php-ext-install ldap
+EOF
+
+podman build -t localhost/php-plugin-tests:8.6-cli -f - . <<'EOF'
+FROM docker.io/library/php:8.6-cli
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ${PHPIZE_DEPS} libonig-dev libldap2-dev \
+    && docker-php-ext-install mbstring ldap
+EOF
+```
+
+Then install the development dependencies and run the checks on the lowest
+supported PHP version; repeat the last command with
+`localhost/php-plugin-tests:8.6-cli`:
 
 ```bash
 # install the development dependencies into ./vendor/
 podman run --rm -v "${PWD}:/app:z" -w /app docker.io/library/composer:2 \
   composer install --no-interaction
 
-# check the syntax and run the tests on the lowest supported PHP version
-podman run --rm -v "${PWD}:/app:z" -w /app docker.io/library/php:7.3-cli \
+# check the syntax and run the tests
+podman run --rm -v "${PWD}:/app:z" -w /app localhost/php-plugin-tests:7.3-cli \
   sh -c 'for file in *.php *.php.dist $(find tests -name "*.php"); do php -l "${file}" || exit 1; done; vendor/bin/phpunit'
-```
-
-The official PHP 8.6 image lacks the `mbstring` extension, which Roundcube and
-the plugin need. Build an image with it once, then run the same command with
-`localhost/php-mbstring:8.6-cli` instead of `docker.io/library/php:7.3-cli`:
-
-```bash
-podman build -t localhost/php-mbstring:8.6-cli -f - . <<'EOF'
-FROM docker.io/library/php:8.6-cli
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ${PHPIZE_DEPS} libonig-dev \
-    && docker-php-ext-install mbstring
-EOF
 ```
 
 

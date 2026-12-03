@@ -34,17 +34,27 @@ and the project adheres to
   converts into CID attachments when sending, externally hosted images and what
   the HTML washing keeps of them, with examples. (#3)
 - New option `$config['identity_from_directory_group_identities']`: identities
-  for addresses granted through directory groups, such as the address of a
-  shared mailbox or a distribution list. Rules map the groups of the user,
-  including nested ones in Active Directory, to an address read from the group
-  or from an object a lookup finds. These identities are updated at each login,
-  never become the default identity, and `delete_unmanaged` removes them when
-  the membership ends. A failed or incomplete search changes none of them and
-  deletes no identity. Without the option, nothing changes. (#15)
+  for addresses a user gets through directory groups (nested ones included),
+  such as shared mailboxes or distribution lists. They are updated at each
+  login, never become the default, and `delete_unmanaged` removes them when the
+  membership ends. A failed search changes nothing. (#15)
 
 
 ### Changed
 
+- ⚠ Admins may have to take action: Composer now refuses to install or update
+  the plugin where the PHP command-line interpreter that runs Composer lacks
+  the `ldap` extension, even if the web server's PHP has it, because
+  `composer.json` declares the extension (see below). Install the extension
+  for the command-line PHP as well, or pass `--ignore-platform-req=ext-ldap` to
+  Composer to skip this check.
+- ⚠ Admins may have to take action: with
+  `identity_from_directory_handle_proxyaddresses`, identities that came from
+  `proxyAddresses` entries of a type other than `smtp`, such as
+  `SIP:user@example.com`, are no longer managed by the plugin (see Fixed). With
+  `identity_from_directory_delete_unmanaged`, the next login deletes them,
+  unless `identity_from_directory_exclude_delete_unmanaged_regex` matches their
+  address.
 - The plugin supports the PHP versions of the supported Roundcube versions:
   PHP 7.3 or newer with Roundcube 1.6, PHP 8.1 or newer with Roundcube 1.7.
   `composer.json` now requires PHP 7.3 instead of 7.4.
@@ -56,10 +66,9 @@ and the project adheres to
 - The README recommends `$config['identities_level'] = 1` instead of `1` or
   `3`, and explains why: Roundcube's levels 2 to 4 are meant for a single
   identity and make every identity a user saves the default one.
-
-
 - `composer.json` declares the PHP extensions `ldap` and `mbstring`, which the
   plugin needs.
+
 
 ### Deprecated
 

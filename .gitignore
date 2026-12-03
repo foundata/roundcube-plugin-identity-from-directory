@@ -239,3 +239,6 @@ $RECYCLE.BIN/
 
 # Caches of development tools such as PHPUnit
 /var/
+
+# Created by composer install during development; a library ships no lock file
+/composer.lock

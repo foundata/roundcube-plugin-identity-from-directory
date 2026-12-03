@@ -28,6 +28,8 @@ and the project adheres to
 - The plugin supports the PHP versions of the supported Roundcube versions:
   PHP 7.3 or newer with Roundcube 1.6, PHP 8.1 or newer with Roundcube 1.7.
   `composer.json` now requires PHP 7.3 instead of 7.4.
+- The plugin loads its configuration once per login instead of twice (no
+  functional change).
 
 
 ### Fixed

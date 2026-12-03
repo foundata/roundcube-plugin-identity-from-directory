@@ -472,11 +472,9 @@ class identity_from_directory extends rcube_plugin
             return $this->ldap->ready;
         }
 
-        // Get config and set some fallback / default values
-        // See this plugin's config.php.dist for a detailled description of the settings
-        $this->load_config('config.inc.php.dist'); // load the plugin's distribution config file as default
-        $this->load_config(); // merge with local configuration file (which can overwrite any settings)
-
+        // Get config and set some fallback / default values; login_after() has
+        // loaded it already. See this plugin's config.inc.php.dist for a detailed
+        // description of the settings.
         $debug_plugin = (bool) $this->rc->config->get('identity_from_directory_debug');
         $debug_ldap = (bool) $this->rc->config->get('ldap_debug');
         $mail_domain = (string) $this->rc->config->mail_domain($args['mail_host']);

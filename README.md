@@ -294,7 +294,10 @@ The identity only offers the address in Roundcube. Whether the user may send
 as it is up to the mail server, such as Postfix with
 [`smtpd_sender_login_maps`](https://www.postfix.org/postconf.5.html#smtpd_sender_login_maps)
 and `reject_sender_login_mismatch`. Base that map on the same groups, so the
-right is maintained once, in the directory.
+right is maintained once, in the directory. Postfix's own LDAP tables cannot
+derive the map from paired group names such as `MailListSendAs_<name>` and
+`MailList_<name>`; generate it instead, for example with a job that reads the
+groups regularly and writes the map.
 
 
 ### Images in HTML signatures<a id="signature-images"></a>
@@ -360,9 +363,10 @@ $config['identity_from_directory_signature_template_html'] = '
   identity data.
 
 The plugin was tested with Roundcube 1.6.22 and 1.7.7 from the official
-container images, which run PHP 8.4, against OpenLDAP 2.6. Its unit tests run
-on PHP 7.3 and 8.6. The plugin may work with older Roundcube versions, but this
-is neither tested nor supported.
+container images, which run PHP 8.4, against OpenLDAP 2.6, with Roundcube 1.7.7
+against Active Directory on Windows Server 2025, and with Roundcube 1.6.22 on
+PHP 7.3 against OpenLDAP. Its unit tests run on PHP 7.3 and 8.6. The plugin may
+work with older Roundcube versions, but this is neither tested nor supported.
 
 
 ## Licensing, copyright<a id="licensing-copyright"></a>

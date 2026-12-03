@@ -58,6 +58,9 @@ and the project adheres to
   identity and make every identity a user saves the default one.
 
 
+- `composer.json` declares the PHP extensions `ldap` and `mbstring`, which the
+  plugin needs.
+
 ### Deprecated
 
 - `$config['identity_from_directory_update_signatures']`, use

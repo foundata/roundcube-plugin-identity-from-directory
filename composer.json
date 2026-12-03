@@ -22,6 +22,8 @@
     "homepage": "https://github.com/foundata/roundcube-plugin-identity-from-directory",
     "require": {
         "php": "^7.3 || ^8.0",
+        "ext-ldap": "*",
+        "ext-mbstring": "*",
         "roundcube/plugin-installer": "^0.3"
     },
     "require-dev": {

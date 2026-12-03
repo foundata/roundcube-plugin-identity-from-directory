@@ -280,8 +280,10 @@ $config['identity_from_directory_signature_template_html'] = '
   schema and is using Roundcube's built-in actions and hooks to handle the
   identity data.
 
-The plugin may work with older Roundcube versions, but this is neither tested
-nor supported.
+The plugin was tested with Roundcube 1.6.22 and 1.7.7 from the official
+container images, which run PHP 8.4, against OpenLDAP 2.6. Its unit tests run
+on PHP 7.3 and 8.6. The plugin may work with older Roundcube versions, but this
+is neither tested nor supported.
 
 
 ## Licensing, copyright<a id="licensing-copyright"></a>

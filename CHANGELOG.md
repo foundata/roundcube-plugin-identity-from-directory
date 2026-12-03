@@ -27,6 +27,9 @@ and the project adheres to
   `'never'` leaves signatures alone. Without it, the plugin behaves as before.
   Thanks to BohdanYatsenkoDarkGroup for the idea and the first implementation.
   (#13)
+- README section on images in HTML signatures: `data:` URLs, which Roundcube
+  converts into CID attachments when sending, externally hosted images and what
+  the HTML washing keeps of them, with examples. (#3)
 
 
 ### Changed

@@ -36,6 +36,7 @@ based on corresponding LDAP or Active Directory data.
   - [Update using Composer](#update-using-composer)
   - [Update from release tarball](#update-from-release-tarball)
 - [Configuration](#configuration)
+  - [Images in HTML signatures](#signature-images)
 - [Compatibility](#compatibility)
 - [Licensing, copyright](#licensing-copyright)
 - [Author information](#author-information)
@@ -182,6 +183,56 @@ Some additional notes:
   as `SIP:` or `X500:` are ignored.
 - Set `$config['identity_from_directory_debug'] = true` to log the directory
   search and its result to Roundcube's log `identity_from_directory`.
+
+
+### Images in HTML signatures<a id="signature-images"></a>
+
+An HTML signature template can show an image, such as a logo, in three ways:
+
+- **`data:` URL:** The template holds the image itself, base64-encoded. This is
+  the simplest way. Gmail does not display such images
+  ([caniemail](https://www.caniemail.com/features/image-base64/)), but Roundcube
+  converts them into CID attachments when the user sends a mail, so recipients
+  get the compatible form. Keep the image small: the plugin stores the whole
+  signature with every identity.
+- **Externally hosted image:** An `https://` URL. Most mail clients display it,
+  but many block remote content until the reader allows it, and the image's
+  web server learns when a mail gets opened.
+- **CID attachment:** The image travels as an attachment of the mail and the
+  HTML refers to it by its Content-ID. This is the most compatible way, but the
+  plugin cannot produce it from its configuration, as the attachment belongs to
+  each mail, not to the identity. Roundcube creates it from a `data:` URL, see
+  above.
+
+Roundcube's HTML washing, active with
+`$config['identity_from_directory_wash_html_signature'] = true` (the default),
+keeps `data:` URLs of images and remote `https://` and `http://` images with
+their `alt`, `width`, `height` and `style` attributes. It removes event
+handlers such as `onerror` and scripts inside SVG images, and it drops a `src`
+that points to `cid:`.
+
+Example with a `data:` URL, here a PNG of a single pixel. Replace the base64
+text with your image, for example the output of `base64 -w 0 logo.png`:
+
+```php
+$config['identity_from_directory_signature_template_html'] = '
+<p>
+    Kind regards<br />
+    <strong>%name_html%</strong>
+</p>
+<p><img src="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==" alt="ACME Inc." width="120" height="40" /></p>';
+```
+
+Example with an externally hosted image:
+
+```php
+$config['identity_from_directory_signature_template_html'] = '
+<p>
+    Kind regards<br />
+    <strong>%name_html%</strong>
+</p>
+<p><img src="https://www.example.com/images/logo.png" alt="ACME Inc." width="120" height="40" /></p>';
+```
 
 
 ## Compatibility

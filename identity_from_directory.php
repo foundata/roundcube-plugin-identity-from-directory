@@ -190,56 +190,10 @@ class identity_from_directory extends rcube_plugin
             ];
 
             if ($update_signatures) {
-                // copy signature template
-                $signature = $signature_template;
-
                 // add signature to identity record, replace placeholders in the signature template with
-                // the values from the directory or $config['identity_from_directory_fallback_values']:
-                // - %foo%: raw value of field 'foo'
-                // - %foo_html%: HTML entities encoded value of field 'foo'
-                // - %foo_url%: URL encoded value of field 'foo'. Additional optimizations are
-                //   applied for the fields 'email' (usage of Punycode for email domains),
-                //   'phone' and 'fax' (stripping of chars not compatible with tel:// URLs)
-                foreach (array_keys($ldap_config['fieldmap']) as $placeholder) {
-                    $replace_raw = '';
-                    if ($placeholder === 'email') {
-                        // Use the correct email address (alias) of the corresponding identity for
-                        // the %email%, %email_html% and %email_url% placeholders instead of the
-                        // single mapped value returned by the directory (which should be stored in
-                        // $user_data['email']). Otherwise, the same single email address value would
-                        // be used for all of the user's identities (even the one of alias addresses).
-                        $replace_raw = (string) $email;
-                    } elseif (array_key_exists($placeholder, $user_data) && ((string) $user_data[$placeholder] !== '')) {
-                        $replace_raw = (string) $user_data[$placeholder];
-                    } elseif (array_key_exists($placeholder, $signature_fallback_values) && ((string) $signature_fallback_values[$placeholder] !== '')) {
-                        $replace_raw = (string) $signature_fallback_values[$placeholder];
-                    } elseif (array_key_exists($placeholder, $identity_record) && ((string) $identity_record[$placeholder] !== '')) {
-                        $replace_raw = (string) $identity_record[$placeholder];
-                    } else {
-                        continue;
-                    }
-
-                    $replace_html = '';
-                    $replace_html = htmlspecialchars($replace_raw, \ENT_NOQUOTES, RCUBE_CHARSET);
-
-                    $replace_url = '';
-                    if ($placeholder === 'phone' || $placeholder === 'fax') {
-                        // strip some chars for "tel://" URL usage
-                        $replace_url = urlencode(preg_replace('/[^+0-9]+/', '', $replace_raw));
-                    } elseif ($placeholder === 'email') {
-                        // use Punycode/ACE for "mailto://" URL usage
-                        $replace_url = urlencode(rcube_utils::idn_to_ascii($replace_raw));
-                    } else {
-                        $replace_url = urlencode($replace_raw);
-                    }
-
-                    $signature = str_replace([ '%'. $placeholder . '%',
-                                               '%'. $placeholder . '_html%',
-                                               '%'. $placeholder . '_url%' ],
-                                             [ $replace_raw,
-                                               $replace_html,
-                                               $replace_url ], $signature);
-                }
+                // the values from the directory or $config['identity_from_directory_fallback_values']
+                $signature = self::replace_placeholders($signature_template, array_keys($ldap_config['fieldmap']),
+                    $email, $user_data, $signature_fallback_values, $identity_record);
 
                 $identity_record['html_signature'] = ($use_html_signature) ? 1 : 0;
                 $identity_record['signature'] = ($use_html_signature && $wash_html_signature) ? rcmail_action_settings_index::wash_html($signature) : $signature; // XSS protection
@@ -340,6 +294,73 @@ class identity_from_directory extends rcube_plugin
             $haystack_new[$key] = mb_strtolower(rcube_utils::idn_to_utf8(trim($value)), 'UTF-8');
         }
         return in_array(mb_strtolower(rcube_utils::idn_to_utf8(trim($needle)), 'UTF-8'), $haystack_new);
+    }
+
+
+    /**
+     * Replace the placeholders of a signature template.
+     *
+     * Each field name is available as %name% (raw value), %name_html% (HTML
+     * entities encoded) and %name_url% (URL encoded). The value of 'email' is
+     * the address of the identity, so each alias identity gets its own
+     * address. Other values come from the directory data, then from the
+     * fallback values, then from the identity record. Placeholders without a
+     * value stay as written. The URL value of 'phone' and 'fax' keeps only
+     * "+" and digits for tel: URLs, the one of 'email' has the domain in
+     * Punycode for mailto: URLs.
+     *
+     * @param string $template Signature template.
+     * @param array $field_names Field names (fieldmap keys).
+     * @param string $email Address of the identity.
+     * @param array $user_data Directory data of the user, by field name.
+     * @param array $fallback_values Fallback values, by field name.
+     * @param array $identity_record Identity record, by column name.
+     * @return string Signature.
+     */
+    public static function replace_placeholders($template, $field_names, $email, $user_data, $fallback_values, $identity_record)
+    {
+        $signature = $template;
+        foreach ($field_names as $placeholder) {
+            $replace_raw = '';
+            if ($placeholder === 'email') {
+                // Use the correct email address (alias) of the corresponding identity for
+                // the %email%, %email_html% and %email_url% placeholders instead of the
+                // single mapped value returned by the directory (which should be stored in
+                // $user_data['email']). Otherwise, the same single email address value would
+                // be used for all of the user's identities (even the one of alias addresses).
+                $replace_raw = (string) $email;
+            } elseif (array_key_exists($placeholder, $user_data) && ((string) $user_data[$placeholder] !== '')) {
+                $replace_raw = (string) $user_data[$placeholder];
+            } elseif (array_key_exists($placeholder, $fallback_values) && ((string) $fallback_values[$placeholder] !== '')) {
+                $replace_raw = (string) $fallback_values[$placeholder];
+            } elseif (array_key_exists($placeholder, $identity_record) && ((string) $identity_record[$placeholder] !== '')) {
+                $replace_raw = (string) $identity_record[$placeholder];
+            } else {
+                continue;
+            }
+
+            $replace_html = '';
+            $replace_html = htmlspecialchars($replace_raw, \ENT_NOQUOTES, RCUBE_CHARSET);
+
+            $replace_url = '';
+            if ($placeholder === 'phone' || $placeholder === 'fax') {
+                // strip some chars for "tel://" URL usage
+                $replace_url = urlencode(preg_replace('/[^+0-9]+/', '', $replace_raw));
+            } elseif ($placeholder === 'email') {
+                // use Punycode/ACE for "mailto://" URL usage
+                $replace_url = urlencode(rcube_utils::idn_to_ascii($replace_raw));
+            } else {
+                $replace_url = urlencode($replace_raw);
+            }
+
+            $signature = str_replace([ '%'. $placeholder . '%',
+                                       '%'. $placeholder . '_html%',
+                                       '%'. $placeholder . '_url%' ],
+                                     [ $replace_raw,
+                                       $replace_html,
+                                       $replace_url ], $signature);
+        }
+        return $signature;
     }
 
 

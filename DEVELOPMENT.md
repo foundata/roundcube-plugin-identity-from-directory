@@ -10,7 +10,46 @@ This file provides additional information for maintainers and contributors.
 
 ## Testing
 
-Nothing special or automated yet. Therefore just some hints for manual testing:
+### Unit tests
+
+The PHPUnit tests in [`tests/Unit/`](./tests/Unit/) cover the plugin's static
+helpers without Roundcube; [`tests/Stubs/`](./tests/Stubs/) holds stand-ins for
+the Roundcube classes the plugin extends or calls. Composer resolves the
+development dependencies for PHP 7.3, the lowest supported version
+(`config.platform` in [`composer.json`](./composer.json)), so one installation
+serves every PHP version. Run the tests on the lowest supported PHP version and
+on a current one.
+
+Without a local PHP, use rootless Podman and the official images. In the
+repository's root directory:
+
+```bash
+# install the development dependencies into ./vendor/
+podman run --rm -v "${PWD}:/app:z" -w /app docker.io/library/composer:2 \
+  composer install --no-interaction
+
+# check the syntax and run the tests on the lowest supported PHP version
+podman run --rm -v "${PWD}:/app:z" -w /app docker.io/library/php:7.3-cli \
+  sh -c 'for file in *.php *.php.dist $(find tests -name "*.php"); do php -l "${file}" || exit 1; done; vendor/bin/phpunit'
+```
+
+The official PHP 8.6 image lacks the `mbstring` extension, which Roundcube and
+the plugin need. Build an image with it once, then run the same command with
+`localhost/php-mbstring:8.6-cli` instead of `docker.io/library/php:7.3-cli`:
+
+```bash
+podman build -t localhost/php-mbstring:8.6-cli -f - . <<'EOF'
+FROM docker.io/library/php:8.6-cli
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ${PHPIZE_DEPS} libonig-dev \
+    && docker-php-ext-install mbstring
+EOF
+```
+
+
+### Manual tests
+
+Some hints for manual testing:
 
 - Run the plugin with invalid config values.
 - Run the plugin with technically valid config values but a directory without

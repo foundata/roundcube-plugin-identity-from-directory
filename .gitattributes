@@ -14,3 +14,5 @@
 # Not part of a release tarball.
 .git* export-ignore
 DEVELOPMENT.md export-ignore
+phpunit.xml.dist export-ignore
+/tests export-ignore

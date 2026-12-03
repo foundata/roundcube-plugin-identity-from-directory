@@ -24,6 +24,18 @@
         "php": "^7.3 || ^8.0",
         "roundcube/plugin-installer": "^0.3"
     },
+    "require-dev": {
+        "phpunit/phpunit": "^9.6"
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Foundata\\IdentityFromDirectory\\Tests\\Unit\\": "tests/Unit/"
+        },
+        "classmap": [
+            "identity_from_directory.php",
+            "tests/Stubs/"
+        ]
+    },
     "repositories": [
         {
             "type": "composer",
@@ -37,6 +49,9 @@
             "ergebnis/composer-normalize": true,
             "roundcube/plugin-installer": true
         },
+        "platform": {
+            "php": "7.3.0"
+        },
         "roundcube": {
             "enable-plugin": true,
             "uninstall-remove-folder": true
@@ -46,5 +61,8 @@
         "roundcube": {
             "min-version": "1.6.0"
         }
+    },
+    "scripts": {
+        "test": "@php vendor/bin/phpunit --configuration=phpunit.xml.dist"
     }
 }

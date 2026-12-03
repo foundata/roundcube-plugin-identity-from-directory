@@ -19,6 +19,8 @@ and the project adheres to
 - Debug log entries for a search without result and for `search_fields`
   without a `fieldmap` entry.
 - Hints for OpenLDAP in `config.inc.php.dist`.
+- PHPUnit tests for the plugin's helpers (development only, not part of the
+  release tarball).
 
 
 ### Changed

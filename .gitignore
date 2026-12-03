@@ -236,3 +236,6 @@ $RECYCLE.BIN/
 
 # Local plugin configuration, may hold directory credentials
 /config.inc.php
+
+# Caches of development tools such as PHPUnit
+/var/

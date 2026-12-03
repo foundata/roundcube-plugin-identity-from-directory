@@ -13,6 +13,8 @@
 
 # Not part of a release tarball.
 .git* export-ignore
+.releasing.toml export-ignore
+.rumdl.toml export-ignore
 DEVELOPMENT.md export-ignore
 phpunit.xml.dist export-ignore
 /tests export-ignore

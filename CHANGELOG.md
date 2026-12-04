@@ -14,6 +14,11 @@ and the project adheres to
 
 ## [Unreleased]
 
+- Nothing worth mentioning right now.
+
+
+## [2.3.0] - 2026-12-04
+
 ### Added
 
 - Debug log entries for a search without result and for `search_fields`
@@ -223,7 +228,8 @@ and the project adheres to
 - All functionality and files.
 
 
-[unreleased]: https://github.com/foundata/roundcube-plugin-identity-from-directory/compare/v2.2.1...HEAD
+[unreleased]: https://github.com/foundata/roundcube-plugin-identity-from-directory/compare/v2.3.0...HEAD
+[2.3.0]: https://github.com/foundata/roundcube-plugin-identity-from-directory/releases/tag/v2.3.0
 [2.2.1]: https://github.com/foundata/roundcube-plugin-identity-from-directory/releases/tag/v2.2.1
 [2.2.0]: https://github.com/foundata/roundcube-plugin-identity-from-directory/releases/tag/v2.2.0
 [2.1.0]: https://github.com/foundata/roundcube-plugin-identity-from-directory/releases/tag/v2.1.0
